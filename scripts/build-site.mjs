@@ -195,6 +195,12 @@ const SEO_META = {
     schema: "BlogPosting",
     published: "2026-10-31",
   },
+  "blog/the-never-ending-code-review.html": {
+    description: "How I went from asking for one more AI code review to saving a bounded review loop in AgentSquid.",
+    type: "article",
+    schema: "BlogPosting",
+    published: "2026-12-10",
+  },
   "blog/harness-vs-model.html": {
     description: "Why coding harnesses matter more for smaller models, and how AgentSquid turns project and global components into named, autocompleted agents.",
     type: "article",
