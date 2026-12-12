@@ -255,6 +255,7 @@ async function main() {
     await cp(path.join(ROOT, name), path.join(OUT_DIR, name), { recursive: true });
   }
 
+  const blogPosts = [];
   for (const { file, section } of templatedHtml) {
     const base = file.includes("/") ? "../" : "";
     const source = await readFile(path.join(ROOT, file), "utf8");
@@ -265,6 +266,15 @@ async function main() {
       return `${renderPartial(kind, includeSection, base, templates)}\n`;
     }).replace(FLOW_PLAYGROUND_RE, `${squidPlayground.html}\n`);
     await writeFile(path.join(OUT_DIR, file), injectSeo(file, rendered), "utf8");
+    const meta = SEO_META[file];
+    if (section === "blog" && meta?.published) {
+      blogPosts.push({
+        url: file,
+        title: source.match(/<h1>([^<]+)<\/h1>/i)?.[1] || meta.title,
+        description: meta.description,
+        published: meta.published,
+      });
+    }
   }
 
   for (const file of STATIC_HTML) {
@@ -274,6 +284,7 @@ async function main() {
 
   const publicHtml = uniqueFiles([...templatedHtml.map(({ file }) => file), ...STATIC_HTML]);
   await Promise.all([
+    writeFile(path.join(OUT_DIR, "blog-posts.json"), JSON.stringify({ posts: blogPosts }), "utf8"),
     writeFile(path.join(OUT_DIR, "robots.txt"), renderRobots(), "utf8"),
     writeFile(path.join(OUT_DIR, "sitemap.xml"), renderSitemap(publicHtml), "utf8"),
   ]);
