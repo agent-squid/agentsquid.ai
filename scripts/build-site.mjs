@@ -195,6 +195,12 @@ const SEO_META = {
     schema: "BlogPosting",
     published: "2026-10-31",
   },
+  "blog/running-multiple-subscriptions.html": {
+    description: "Give work and personal subscriptions their own agents, switch between them in one Squid chat, and choose which context follows.",
+    type: "article",
+    schema: "BlogPosting",
+    published: "2026-12-12",
+  },
   "blog/the-never-ending-code-review.html": {
     description: "How I went from asking for one more AI code review to saving a bounded review loop in AgentSquid.",
     type: "article",
