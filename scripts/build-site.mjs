@@ -183,6 +183,7 @@ const SEO_META = {
     published: "2026-08-12",
   },
   "blog/when-to-enable-worktree-isolation.html": {
+    retracted: true,
     description: "Retraction: direct-write mode can mix changes between turns, making per-turn change lists unreliable. The earlier worktree configuration advice is withdrawn.",
     type: "article",
     schema: "BlogPosting",
@@ -273,7 +274,7 @@ async function main() {
     }).replace(FLOW_PLAYGROUND_RE, `${squidPlayground.html}\n`);
     await writeFile(path.join(OUT_DIR, file), injectSeo(file, rendered), "utf8");
     const meta = SEO_META[file];
-    if (section === "blog" && meta?.published) {
+    if (section === "blog" && meta?.published && !meta.retracted) {
       blogPosts.push({
         url: file,
         title: source.match(/<h1>([^<]+)<\/h1>/i)?.[1] || meta.title,
