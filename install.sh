@@ -32,12 +32,38 @@ confirm() (
   case "$answer" in ""|y|Y|yes|YES) return 0 ;; *) return 1 ;; esac
 )
 
+ensure_rsync() {
+  rsync --version >/dev/null 2>&1 && return 0
+  local manager
+  local -a install_cmd
+  for manager in apt-get dnf yum apk brew; do
+    command -v "$manager" >/dev/null || continue
+    case "$manager" in
+      apk) install_cmd=(apk add rsync) ;;
+      brew) install_cmd=(brew install rsync) ;;
+      *) install_cmd=("$manager" install -y rsync) ;;
+    esac
+    if [[ "$manager" != brew && "$EUID" != 0 ]]; then
+      command -v sudo >/dev/null || fail "Ask an administrator to install rsync and retry."
+      install_cmd=(sudo "${install_cmd[@]}")
+    fi
+    confirm "AgentSquid needs rsync for context sync. Run ${install_cmd[*]}?" ||
+      fail "Install rsync with '${install_cmd[*]}' and retry."
+    "${install_cmd[@]}" || fail "Could not install rsync. Check your package indexes and permissions, then retry."
+    rsync --version >/dev/null 2>&1 || fail "Cannot run rsync after installation. Check PATH and retry."
+    return 0
+  done
+  fail "Install rsync with your system package manager and retry."
+}
+
 # Parse the whole setup before running it so a truncated curl | bash cannot
 # partially install. Child processes must not consume the script on stdin.
 {
 original_path=$PATH
 export PATH="$PATH:$HOME/.local/bin"
 [[ -d "$HOME" && -w "$HOME" ]] || fail "Check permissions on $HOME."
+echo "[1/3] Checking prerequisites..."
+ensure_rsync
 if ! command -v uv >/dev/null; then
   confirm "Install uv for your user account?" ||
     fail "Install uv from https://docs.astral.sh/uv/ and retry."
@@ -49,7 +75,7 @@ if ! command -v uv >/dev/null; then
   rm -f "$installer"
   trap - EXIT
 fi
-if ! uv --version; then
+if ! uv --version >/dev/null; then
   broken_uv=$(command -v uv || true)
   local_uv="$HOME/.local/bin/uv"
   if [[ -z "$broken_uv" || "$broken_uv" -ef "$local_uv" ]] || ! "$local_uv" --version 2>/dev/null; then
@@ -144,13 +170,29 @@ if [[ -e "$cli" || -L "$cli" ]] && ! points_to_tool "$installed"; then
   fail "Existing command at $cli. Check its owner or set UV_TOOL_BIN_DIR and retry."
 fi
 
-echo "Installing $spec with uv..."
-uv tool install --no-python-downloads --upgrade --reinstall-package agentsquid --python "$python" "${release_args[@]}" "$spec" ||
+# Keep uv's live phase summaries and diagnostics, skipping per-package lines.
+install_progress() {
+  local line
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    case "$line" in
+      " + "*|" - "*|" ~ "*|"Downloading "*|" Downloaded "*) continue ;;
+    esac
+    printf '%s\n' "$line" >&2
+  done
+}
+
+echo "[2/3] Installing $spec..."
+uv tool install --no-python-downloads --upgrade --reinstall-package agentsquid --python "$python" "${release_args[@]}" "$spec" 2>&1 | install_progress ||
   fail "uv installation failed. Check the error above, disk space, permissions and CA certificates."
 [[ -x "$installed" && "$cli" -ef "$installed" ]] ||
   fail "Check the uv tool shortcut at $cli. Expected $installed."
 if [[ "$(PATH="$original_path" command -v agentsquid || true)" != "$cli" ]]; then
   printf 'For future shells, put %q first on PATH.\n' "$bin"
+fi
+if [[ "$action" == restart ]]; then
+  echo "[3/3] Restarting AgentSquid..."
+else
+  echo "[3/3] Starting AgentSquid..."
 fi
 "$cli" "$action" || fail "Could not $action AgentSquid. Check $HOME/.squid/logs/boot.log."
 ready=yes

@@ -225,7 +225,7 @@
       <h2>2. Install AgentSquid</h2>
       <p>AgentSquid itself is free and open source. The installer starts Squid locally and prints the browser URL when it is ready.</p>
       <pre><code>curl -fsSL https://agentsquid.ai/install.sh | bash</code></pre>
-      <p>The installer asks before installing <code>uv</code> or downloading Python 3.13. For unattended setup, make sure <code>uv</code> and Python 3.10 or newer are already available. If you use pipx, the installer keeps the old environment and switches its AgentSquid shortcut to uv when both use the same location.</p>
+      <p>The installer asks before installing <code>rsync</code> or <code>uv</code> or downloading Python 3.13. For unattended setup, make sure <code>rsync</code>, <code>uv</code>, and Python 3.10 or newer are already available. If you use pipx, the installer keeps the old environment and switches its AgentSquid shortcut to uv when both use the same location.</p>
       <p>Run the same command again to update to the latest stable release. This restarts Squid, so let active runs finish first.</p>
       <p>To include prereleases, use <code>--pre</code>.</p>
       <pre><code>curl -fsSL https://agentsquid.ai/install.sh | bash -s -- --pre</code></pre>

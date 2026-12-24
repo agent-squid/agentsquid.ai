@@ -66,6 +66,7 @@ class InstallerTests(unittest.TestCase):
         self.cli = self.bin / 'agentsquid'
         self.old = self.home / 'venvs/agentsquid/bin/agentsquid'
         self.env = dict(HOME=str(self.home), PATH=f'{self.home}:/usr/bin:/bin')
+        self.executable(self.home / 'rsync', 'exit 0')
         self.executable(self.home / 'uv', '''
 echo "$*" >> "$HOME/calls"
 case "$1 $2" in
@@ -79,7 +80,9 @@ case "$1 $2" in
   "tool dir") if [[ "$3" == --bin ]]; then echo "$HOME/custom bin"; else echo "$HOME/tools"; fi ;;
   "tool install")
     if [[ "$3" == --help ]]; then echo "${FLAGS:---prerelease-package}"; exit 0; fi
-    [[ -z "$FAIL" ]] || exit 1
+    echo 'Installed 42 packages in 2s' >&2
+    echo ' + example-dependency==1.0' >&2
+    [[ -z "$FAIL" ]] || { echo 'error: download failed' >&2; exit 1; }
     app="$HOME/tools/agentsquid"
     mkdir -p "$app/bin"
     touch "$app/uv-receipt.toml"
@@ -120,6 +123,19 @@ esac
     def test_child_cannot_read_installer_input(self):
         self.executable(self.home / 'demo', 'if read -r line; then exit 1; fi; echo "cli $*"')
         self.assertIn('cli start', self.install())
+
+    def test_install_progress(self):
+        output = self.install()
+        for phase in ('[1/3] Checking', '[2/3] Installing', '[3/3] Starting',
+                      'Installed 42 packages'):
+            self.assertIn(phase, output)
+        self.assertNotIn('example-dependency', output)
+
+    def test_install_error_visible(self):
+        self.env['FAIL'] = '1'
+        output = self.install(success=False)
+        self.assertIn('error: download failed', output)
+        self.assertNotIn('[3/3]', output)
 
     def test_migration(self):
         self.legacy()
@@ -276,6 +292,34 @@ esac
         self.executable(self.home / 'uv', 'exit 127')
         self.assertIn(f'Cannot run {self.home}/uv', self.install(success=False))
         self.assertTrue(self.cli.samefile(self.old))
+
+    def missing_rsync(self):
+        (self.home / 'rsync').unlink()
+        self.env['PATH'] = str(self.home)
+        self.executable(self.home / 'sudo', 'exec "$@"')
+        self.executable(self.home / 'apt-get', 'echo "$*" > "$HOME/apt-call"')
+
+    def test_missing_rsync_without_terminal_preserves_shortcut(self):
+        self.legacy()
+        self.missing_rsync()
+        self.assertIn('apt-get install -y rsync', self.install(success=False))
+        self.assertFalse((self.home / 'apt-call').exists())
+        self.assertFalse((self.home / 'calls').exists())
+        self.assertTrue(self.cli.samefile(self.old))
+
+    def test_confirmed_rsync_install_checks_result(self):
+        self.missing_rsync()
+        source = (ROOT / 'install.sh').read_text()
+        helper = source[:source.index('# Parse the whole setup')]
+        script = helper + 'confirm() { return 0; }\nensure_rsync\n'
+        for installed in (False, True):
+            if installed:
+                self.executable(self.home / 'apt-get',
+                                'echo "$*" > "$HOME/apt-call"; /bin/ln -s /bin/bash "$HOME/rsync"')
+            result = subprocess.run(['/bin/bash', '-c', script], env=self.env,
+                                    capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode == 0, installed, result.stderr)
+            self.assertEqual((self.home / 'apt-call').read_text().strip(), 'install -y rsync')
 
     def test_missing_uv_without_terminal(self):
         (self.home / 'uv').unlink()
