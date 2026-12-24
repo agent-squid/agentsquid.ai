@@ -3,6 +3,34 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script>
+    (() => {
+      const system = matchMedia('(prefers-color-scheme: light)');
+      const root = document.documentElement;
+      function followSystem() {
+        root.dataset.theme = system.matches ? 'light' : 'dark';
+      }
+      const params = new URLSearchParams(location.search);
+      const embedded = parent !== window && params.has('embed');
+      function applyTheme(theme) {
+        if (theme !== 'light' && theme !== 'dark') return false;
+        system.removeEventListener('change', followSystem);
+        root.dataset.theme = theme;
+        return true;
+      }
+      if (!embedded || !applyTheme(params.get('theme'))) {
+        followSystem();
+        system.addEventListener('change', followSystem);
+      }
+      if (embedded) {
+        // Squid can run on any host. Only accept a theme from the embedding window.
+        window.addEventListener('message', ({ source, data }) => {
+          if (source !== parent || data?.type !== 'squid-theme') return;
+          applyTheme(data.theme);
+        });
+      }
+    })();
+  </script>
   <title>Community - AgentSquid</title>
   <link rel="icon" type="image/png" href="agent_squid_400.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -11,22 +39,67 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono&display=swap" />
   <style>
     :root {
+      color-scheme: dark;
       --bg: #0f0f13;
       --surface: #13131c;
       --surface-2: #1e1e28;
       --surface-3: #1a1a24;
-      --raised: #2a2a35;
       --border: #2e2e3e;
-      --border-faint: #141420;
       --text: #e8e4dc;
       --text-muted: #aaa;
       --text-mid: #888;
-      --text-lo: #666;
       --text-dim: #555;
       --accent: #f07040;
       --accent-dim: #d07840;
       --accent-light: #f5a060;
       --ok: #4a8a4a;
+      --scrollbar-thumb: #2a2a40;
+      --nav-bg: rgba(15, 15, 19, 0.9);
+      --install-hover: #de6235;
+      --control-bg: #1c1a18;
+      --control-border: #3a3028;
+      --control-hover: #6a5040;
+      --card-border: rgba(46, 46, 62, 0.78);
+      --media-border: rgba(46, 46, 62, 0.62);
+      --media-bg: #111118;
+      --placeholder-bg: #0b0b10;
+      --code-bg: rgba(255, 255, 255, 0.06);
+      --viewer-bg: #14141d;
+      --viewer-border: rgba(255, 255, 255, 0.08);
+      --viewer-close-bg: rgba(20, 20, 29, 0.92);
+      --menu-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg: #f9f7f2;
+      --surface: #fffefa;
+      --surface-2: #f1eee7;
+      --surface-3: #eae6dd;
+      --border: #d5cfc4;
+      --text: #292723;
+      --text-muted: #504d47;
+      --text-mid: #625e57;
+      --text-dim: var(--text-mid);
+      --accent: #ad4016;
+      --accent-dim: #96451d;
+      --accent-light: #9a3814;
+      --ok: #287044;
+      --scrollbar-thumb: #c7c0b5;
+      --nav-bg: rgba(249, 247, 242, 0.94);
+      --install-hover: var(--accent-light);
+      --control-bg: var(--surface);
+      --control-border: var(--border);
+      --control-hover: var(--accent-dim);
+      --card-border: var(--border);
+      --media-border: var(--border);
+      --media-bg: var(--surface-3);
+      --placeholder-bg: var(--surface-3);
+      --code-bg: var(--surface);
+      --viewer-bg: var(--surface);
+      --viewer-border: var(--border);
+      --viewer-close-bg: var(--surface);
+      --menu-shadow: 0 4px 16px rgba(40, 35, 25, 0.14);
     }
 
     *, *::before, *::after {
@@ -37,7 +110,7 @@
 
     * {
       scrollbar-width: thin;
-      scrollbar-color: #2a2a40 transparent;
+      scrollbar-color: var(--scrollbar-thumb) transparent;
     }
 
     *::-webkit-scrollbar {
@@ -50,7 +123,7 @@
     }
 
     *::-webkit-scrollbar-thumb {
-      background: #2a2a40;
+      background: var(--scrollbar-thumb);
       border-radius: 3px;
     }
 
@@ -89,7 +162,7 @@
     .nav {
       display: flex;
       align-items: center;
-      background: rgba(15, 15, 19, 0.9);
+      background: var(--nav-bg);
       backdrop-filter: blur(12px);
       border-bottom: 1px solid var(--border);
       gap: 1rem;
@@ -155,7 +228,7 @@
     }
 
     .nav-links .install:hover {
-      background: #de6235;
+      background: var(--install-hover);
       color: #fff;
     }
 
@@ -217,8 +290,8 @@
     }
 
     .user-group-pill {
-      background: #1c1a18;
-      border: 1px solid #3a3028;
+      background: var(--control-bg);
+      border: 1px solid var(--control-border);
       border-radius: 6px;
       color: var(--text-muted);
       font-weight: 600;
@@ -227,11 +300,10 @@
       min-height: 28px;
       padding: 0 0.65rem;
       text-decoration: none;
-      transition: background 0.15s, border-color 0.15s, color 0.15s;
     }
 
     .user-group-pill:hover {
-      border-color: #6a5040;
+      border-color: var(--control-hover);
       color: var(--text);
     }
 
@@ -271,8 +343,8 @@
     .load-more {
       align-items: center;
       align-self: center;
-      background: #1c1a18;
-      border: 1px solid #3a3028;
+      background: var(--control-bg);
+      border: 1px solid var(--control-border);
       border-radius: 6px;
       color: var(--text-muted);
       cursor: pointer;
@@ -292,18 +364,17 @@
     }
 
     .load-more:hover {
-      border-color: #6a5040;
+      border-color: var(--control-hover);
       color: var(--text);
     }
 
     .feed-item {
-      --item-accent: var(--accent);
       display: block;
     }
 
     .post-card {
       background: var(--surface-2);
-      border: 1px solid rgba(46, 46, 62, 0.78);
+      border: 1px solid var(--card-border);
       border-radius: 8px;
       color: var(--text);
       min-width: 0;
@@ -363,14 +434,6 @@
       transform: scale(1.16);
       transform-origin: center;
       width: 1.18rem;
-    }
-
-    .source-name {
-      color: var(--item-accent);
-      font-size: 0.72rem;
-      font-weight: 700;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
     }
 
     .post-time,
@@ -505,7 +568,7 @@
     }
 
     .post-md-code {
-      background: rgba(255, 255, 255, 0.06);
+      background: var(--code-bg);
       border-radius: 4px;
       color: var(--text);
       font-family: 'JetBrains Mono', ui-monospace, monospace;
@@ -558,9 +621,9 @@
 
     .post-media {
       align-self: start;
-      background: #111118;
+      background: var(--media-bg);
       border: 0;
-      border-right: 1px solid rgba(46, 46, 62, 0.62);
+      border-right: 1px solid var(--media-border);
       color: inherit;
       cursor: zoom-in;
       display: block;
@@ -608,7 +671,7 @@
     .media-placeholder {
       align-items: center;
       aspect-ratio: 4 / 3;
-      background: #0b0b10;
+      background: var(--placeholder-bg);
       color: var(--text-dim);
       display: flex;
       justify-content: center;
@@ -718,8 +781,8 @@
     }
 
     .viewer-panel {
-      background: #14141d;
-      border: 1px solid rgba(255, 255, 255, 0.09);
+      background: var(--viewer-bg);
+      border: 1px solid var(--viewer-border);
       border-radius: 8px;
       display: grid;
       grid-template-columns: minmax(280px, 1fr) minmax(240px, 320px);
@@ -774,7 +837,7 @@
     }
 
     .viewer-details {
-      border-left: 1px solid rgba(255, 255, 255, 0.08);
+      border-left: 1px solid var(--viewer-border);
       display: flex;
       flex-direction: column;
       min-height: 0;
@@ -785,7 +848,7 @@
     .viewer-panel.is-text-primary .viewer-details {
       border-left: 0;
       border-right: 0;
-      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      border-top: 1px solid var(--viewer-border);
       min-height: 0;
       order: 2;
       overflow: hidden;
@@ -804,8 +867,8 @@
 
     .viewer-close {
       align-items: center;
-      background: rgba(20, 20, 29, 0.92);
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: var(--viewer-close-bg);
+      border: 1px solid var(--viewer-border);
       border-radius: 999px;
       color: var(--text);
       cursor: pointer;
@@ -910,7 +973,7 @@
         background: var(--surface-2);
         border: 1px solid var(--border);
         border-radius: 10px;
-        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+        box-shadow: var(--menu-shadow);
         display: none;
         flex-direction: column;
         gap: 0.15rem;
@@ -996,7 +1059,7 @@
 
       .post-media {
         border-bottom: 0;
-        border-right: 1px solid rgba(46, 46, 62, 0.62);
+        border-right: 1px solid var(--media-border);
         min-height: 128px;
       }
 
@@ -1030,7 +1093,7 @@
 
       .viewer-details {
         border-left: 0;
-        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        border-top: 1px solid var(--viewer-border);
         max-height: 28dvh;
       }
 
@@ -1048,7 +1111,7 @@
 
       .viewer-panel.is-text-primary .viewer-details {
         border-right: 0;
-        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        border-top: 1px solid var(--viewer-border);
         max-height: none;
         min-height: 0;
         order: 2;
@@ -1063,7 +1126,7 @@
       }
 
       .post-media {
-        border-bottom: 1px solid rgba(46, 46, 62, 0.62);
+        border-bottom: 1px solid var(--media-border);
         border-right: 0;
       }
     }
@@ -1207,7 +1270,6 @@
               id: 'x-' + post.id,
               source: 'x',
               sourceLabel: 'X',
-              accent: '#f07040',
               author: '@aiAgentSquid',
               authorUrl: 'https://x.com/aiAgentSquid',
               createdAt: post.created_at || null,
@@ -1233,7 +1295,6 @@
               id: 'curator-' + post.id,
               source: 'curator',
               sourceLabel: network,
-              accent: sourceColor(network),
               author: authorName(post),
               authorUrl: authorUrl(post),
               title: postTitle(post),
@@ -1264,7 +1325,6 @@
               id: post.url,
               source: 'blog',
               sourceLabel: 'Blog',
-              accent: '#77c6b3',
               author: 'AgentSquid Blog',
               authorUrl: 'blog/index.html',
               title: post.title,
@@ -1327,7 +1387,6 @@
         var wrapper = document.createElement('article');
         wrapper.className = 'feed-item';
         wrapper.dataset.source = item.source;
-        wrapper.style.setProperty('--item-accent', item.accent);
 
         var card = document.createElement('div');
         card.className = 'post-card';
@@ -1772,14 +1831,6 @@
         link.rel = 'noopener';
         link.textContent = label || url;
         parent.appendChild(link);
-      }
-
-      function sourceColor(network) {
-        var key = String(network || '').toLowerCase();
-        if (key.includes('reddit')) return '#ff875f';
-        if (key.includes('instagram')) return '#f5a060';
-        if (key.includes('tiktok')) return '#f0a060';
-        return '#d07840';
       }
 
       function compareItems(a, b) {
