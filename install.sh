@@ -2,12 +2,14 @@
 set -euo pipefail
 
 fail() { printf 'Error: %s\n' "$1" >&2; exit 1; }
-usage() { echo 'Usage: install.sh [--pre|--rc] [--version VERSION]'; }
+usage() { echo 'Usage: install.sh [--pre|--rc] [--version VERSION] [--verbose]'; }
 
+verbose=0
 spec=agentsquid
 policy=disallow
 while (( $# )); do
   case "$1" in
+    --verbose) verbose=1 ;;
     --pre|--rc) policy=allow ;;
     --version|--version=*)
       if [[ "$1" == --version ]]; then shift; version=${1:-}; else version=${1#*=}; fi
@@ -32,9 +34,23 @@ confirm() (
   case "$answer" in ""|y|Y|yes|YES) return 0 ;; *) return 1 ;; esac
 )
 
+# Keep confirmation and server output outside this wrapper.
+run_install() {
+  local output rc
+  if (( verbose )); then
+    "$@"
+    return $?
+  fi
+  output=$("$@" 2>&1) && return 0
+  rc=$?
+  printf '%s\n' "$output" | tail -n 5 >&2
+  echo "Use --verbose for the full installation log." >&2
+  return "$rc"
+}
+
 ensure_rsync() {
   rsync --version >/dev/null 2>&1 && return 0
-  local manager
+  local manager install_status=0
   local -a install_cmd
   for manager in apt-get dnf yum apk brew; do
     command -v "$manager" >/dev/null || continue
@@ -49,8 +65,14 @@ ensure_rsync() {
     fi
     confirm "AgentSquid needs rsync for context sync. Run ${install_cmd[*]}?" ||
       fail "Install rsync with '${install_cmd[*]}' and retry."
-    "${install_cmd[@]}" || fail "Could not install rsync. Check your package indexes and permissions, then retry."
-    rsync --version >/dev/null 2>&1 || fail "Cannot run rsync after installation. Check PATH and retry."
+    # A pending package can fail configuration even after rsync is installed.
+    echo "Installing rsync..."
+    run_install "${install_cmd[@]}" || install_status=$?
+    rsync --version >/dev/null 2>&1 ||
+      fail "Cannot run rsync. Check the package manager output and PATH, then retry."
+    if (( install_status != 0 )); then
+      echo "Warning: $manager exited with code $install_status, but rsync works. Continuing. Review the package errors above." >&2
+    fi
     return 0
   done
   fail "Install rsync with your system package manager and retry."
@@ -67,10 +89,11 @@ ensure_rsync
 if ! command -v uv >/dev/null; then
   confirm "Install uv for your user account?" ||
     fail "Install uv from https://docs.astral.sh/uv/ and retry."
+  echo "Installing uv..."
   installer=$(mktemp -t agentsquid-uv.XXXXXX)
   trap 'rm -f "$installer"' EXIT
   curl -fsSL https://astral.sh/uv/install.sh -o "$installer" &&
-    UV_INSTALL_DIR="$HOME/.local/bin" UV_NO_MODIFY_PATH=1 sh "$installer" ||
+    UV_INSTALL_DIR="$HOME/.local/bin" UV_NO_MODIFY_PATH=1 run_install sh "$installer" ||
     fail "Could not install uv. Check network access and certificate trust."
   rm -f "$installer"
   trap - EXIT
@@ -93,7 +116,8 @@ find_python() {
 }
 if ! find_python --managed-python '>=3.10' && ! find_python --no-managed-python '>=3.10'; then
   confirm "Download Python 3.13 with uv?" || fail "Run uv python install 3.13 and retry."
-  uv python install 3.13 || fail "Could not download Python 3.13."
+  echo "Downloading Python 3.13..."
+  run_install uv python install 3.13 || fail "Could not download Python 3.13."
   find_python --managed-python 3.13 ||
     fail "Python 3.13 must run with SQLite and SSL support. Check the installation with uv python list."
 fi
@@ -170,19 +194,8 @@ if [[ -e "$cli" || -L "$cli" ]] && ! points_to_tool "$installed"; then
   fail "Existing command at $cli. Check its owner or set UV_TOOL_BIN_DIR and retry."
 fi
 
-# Keep uv's live phase summaries and diagnostics, skipping per-package lines.
-install_progress() {
-  local line
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    case "$line" in
-      " + "*|" - "*|" ~ "*|"Downloading "*|" Downloaded "*) continue ;;
-    esac
-    printf '%s\n' "$line" >&2
-  done
-}
-
 echo "[2/3] Installing $spec..."
-uv tool install --no-python-downloads --upgrade --reinstall-package agentsquid --python "$python" "${release_args[@]}" "$spec" 2>&1 | install_progress ||
+run_install uv tool install --no-python-downloads --upgrade --reinstall-package agentsquid --python "$python" "${release_args[@]}" "$spec" ||
   fail "uv installation failed. Check the error above, disk space, permissions and CA certificates."
 [[ -x "$installed" && "$cli" -ef "$installed" ]] ||
   fail "Check the uv tool shortcut at $cli. Expected $installed."

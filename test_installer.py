@@ -126,10 +126,15 @@ esac
 
     def test_install_progress(self):
         output = self.install()
-        for phase in ('[1/3] Checking', '[2/3] Installing', '[3/3] Starting',
-                      'Installed 42 packages'):
+        for phase in ('[1/3] Checking', '[2/3] Installing', '[3/3] Starting', 'cli start'):
             self.assertIn(phase, output)
         self.assertNotIn('example-dependency', output)
+        self.assertNotIn('Installed 42 packages', output)
+
+    def test_verbose_install(self):
+        output = self.install('--verbose')
+        self.assertIn('example-dependency', output)
+        self.assertIn('cli start', output)
 
     def test_install_error_visible(self):
         self.env['FAIL'] = '1'
@@ -169,7 +174,7 @@ esac
         (self.home / 'pipx').unlink()
         # Keep a system-wide pipx out of this missing-command scenario.
         self.env['PATH'] = str(self.home)
-        for name in ('readlink', 'mktemp', 'mv', 'rmdir'):
+        for name in ('readlink', 'mktemp', 'mv', 'rmdir', 'tail'):
             (self.home / name).symlink_to(shutil.which(name))
         self.executable(self.old, 'exit 99')
         (self.old.parents[1] / 'pipx_metadata.json').write_text('{}')
@@ -296,6 +301,7 @@ esac
     def missing_rsync(self):
         (self.home / 'rsync').unlink()
         self.env['PATH'] = str(self.home)
+        (self.home / 'tail').symlink_to(shutil.which('tail'))
         self.executable(self.home / 'sudo', 'exec "$@"')
         self.executable(self.home / 'apt-get', 'echo "$*" > "$HOME/apt-call"')
 
@@ -313,13 +319,20 @@ esac
         helper = source[:source.index('# Parse the whole setup')]
         script = helper + 'confirm() { return 0; }\nensure_rsync\n'
         for installed in (False, True):
-            if installed:
-                self.executable(self.home / 'apt-get',
-                                'echo "$*" > "$HOME/apt-call"; /bin/ln -s /bin/bash "$HOME/rsync"')
-            result = subprocess.run(['/bin/bash', '-c', script], env=self.env,
-                                    capture_output=True, text=True, timeout=10)
-            self.assertEqual(result.returncode == 0, installed, result.stderr)
-            self.assertEqual((self.home / 'apt-call').read_text().strip(), 'install -y rsync')
+            for code in (0, 100):
+                with self.subTest(installed=installed, code=code):
+                    (self.home / 'rsync').unlink(missing_ok=True)
+                    body = 'echo "$*" > "$HOME/apt-call"; echo unpacking; echo detail{1..5} | /usr/bin/tr " " "\\n"'
+                    if installed:
+                        body += '; /bin/ln -s /bin/bash "$HOME/rsync"'
+                    self.executable(self.home / 'apt-get', f'{body}; exit {code}')
+                    result = subprocess.run(['/bin/bash', '-c', script], env=self.env,
+                                            capture_output=True, text=True, timeout=10)
+                    self.assertEqual(result.returncode == 0, installed, result.stderr)
+                    self.assertNotIn('unpacking', result.stderr + result.stdout)
+                    self.assertEqual('detail5' in result.stderr, code != 0)
+                    self.assertEqual('Warning: apt-get' in result.stderr, installed and code != 0)
+                    self.assertEqual((self.home / 'apt-call').read_text().strip(), 'install -y rsync')
 
     def test_missing_uv_without_terminal(self):
         (self.home / 'uv').unlink()
