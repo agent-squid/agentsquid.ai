@@ -1,119 +1,25 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'
-BOLD='\033[1m'; RESET='\033[0m'
+fail() { printf 'Error: %s\n' "$1" >&2; exit 1; }
+usage() { echo 'Usage: install.sh [--pre|--rc] [--version VERSION]'; }
 
-ok()   { echo -e "  ${GREEN}✓${RESET}  $1"; }
-warn() { echo -e "  ${YELLOW}!${RESET}  $1"; }
-fail() { echo -e "  ${RED}✗${RESET}  $1"; }
-
-run_with_spinner() {
-  local message="$1"
-  shift
-  local spin='-\|/'
-  local i=0
-  local pid
-
-  "$@" &
-  pid=$!
-  while kill -0 "$pid" 2>/dev/null; do
-    printf "\r  %s %s" "$message" "${spin:i++%${#spin}:1}"
-    sleep 0.15
-  done
-  wait "$pid"
-  local status=$?
-  printf "\r  %s\n" "$message"
-  return "$status"
-}
-
-run_logged_with_spinner() {
-  local message="$1"
-  local log_file="$2"
-  shift 2
-  local spin='-\|/'
-  local i=0
-  local pid
-
-  "$@" >"$log_file" 2>&1 &
-  pid=$!
-  while kill -0 "$pid" 2>/dev/null; do
-    printf "\r  %s %s" "$message" "${spin:i++%${#spin}:1}"
-    sleep 0.15
-  done
-  wait "$pid"
-  local status=$?
-  printf "\r  %s\n" "$message"
-  return "$status"
-}
-
-INSTALL_ARGS=("$@")
-
-ALLOW_PRE=0
-VERSION=""
-
-usage() {
-  cat <<'EOF'
-usage: install.sh [--pre|--rc] [--version VERSION]
-
-Options:
-  --pre, --rc          Allow pip to resolve prerelease versions.
-  --version VERSION    Install an exact agentsquid version, such as 0.1.1rc2.
-  -h, --help           Show this help.
-EOF
-}
-
-while [[ $# -gt 0 ]]; do
+spec=agentsquid
+policy=disallow
+while (( $# )); do
   case "$1" in
-    --pre|--rc)
-      ALLOW_PRE=1
-      shift
-      ;;
-    --version)
-      if [[ -z "${2:-}" ]]; then
-        fail "--version requires a value"
-        exit 1
-      fi
-      VERSION="$2"
-      shift 2
-      ;;
-    --version=*)
-      VERSION="${1#--version=}"
-      if [[ -z "$VERSION" ]]; then
-        fail "--version requires a value"
-        exit 1
-      fi
-      shift
-      ;;
-    -h|--help)
-      usage
-      exit 0
-      ;;
-    *)
-      fail "unknown option: $1"
-      usage
-      exit 1
-      ;;
+    --pre|--rc) policy=allow ;;
+    --version|--version=*)
+      if [[ "$1" == --version ]]; then shift; version=${1:-}; else version=${1#*=}; fi
+      [[ "$version" =~ ^[vV]?[0-9][0-9a-zA-Z.!_+-]*$ ]] ||
+        fail "--version requires an exact version, such as 0.1.1rc2"
+      spec="agentsquid==$version" ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage; fail "Unknown option: $1" ;;
   esac
+  shift
 done
-
-PACKAGE_SPEC="agentsquid"
-INSTALL_LABEL="latest stable"
-
-if [[ -n "$VERSION" ]]; then
-  PACKAGE_SPEC="agentsquid==${VERSION}"
-  INSTALL_LABEL="${VERSION}"
-elif [[ "$ALLOW_PRE" == "1" ]]; then
-  INSTALL_LABEL="latest prerelease"
-fi
-
-echo -e "\n${BOLD}agentsquid — install (${INSTALL_LABEL})${RESET}\n"
-
-# Python used by pipx itself and Python used by agentsquid can differ.
-# Always select and pass a compatible interpreter explicitly.
-python_ok() {
-  "$1" -c 'import sys; raise SystemExit(sys.version_info < (3, 10))' >/dev/null 2>&1
-}
+[[ "$spec" == agentsquid ]] || policy=explicit
 
 confirm() (
   local answer
@@ -126,209 +32,128 @@ confirm() (
   case "$answer" in ""|y|Y|yes|YES) return 0 ;; *) return 1 ;; esac
 )
 
+# Parse the whole setup before running it so a truncated curl | bash cannot
+# partially install. Child processes must not consume the script on stdin.
+{
+original_path=$PATH
 export PATH="$PATH:$HOME/.local/bin"
-UV=$(command -v uv || true)
-PYTHON=""
-APP_PYTHON=""
-APP_PRESENT=0
-if command -v pipx &>/dev/null; then
-  PIPX_VENVS=$(pipx environment --value PIPX_LOCAL_VENVS 2>/dev/null || true)
-  if [[ -n "$PIPX_VENVS" ]]; then
-    [[ ! -d "$PIPX_VENVS/agentsquid" ]] || APP_PRESENT=1
-    APP_PYTHON="$PIPX_VENVS/agentsquid/bin/python"
-    if python_ok "$APP_PYTHON"; then PYTHON="$APP_PYTHON"; fi
+[[ -d "$HOME" && -w "$HOME" ]] || fail "Check permissions on $HOME."
+if ! command -v uv >/dev/null; then
+  confirm "Install uv for your user account?" ||
+    fail "Install uv from https://docs.astral.sh/uv/ and retry."
+  installer=$(mktemp -t agentsquid-uv.XXXXXX)
+  trap 'rm -f "$installer"' EXIT
+  curl -fsSL https://astral.sh/uv/install.sh -o "$installer" &&
+    UV_INSTALL_DIR="$HOME/.local/bin" UV_NO_MODIFY_PATH=1 sh "$installer" ||
+    fail "Could not install uv. Check network access and certificate trust."
+  rm -f "$installer"
+  trap - EXIT
+fi
+if ! uv --version; then
+  broken_uv=$(command -v uv || true)
+  local_uv="$HOME/.local/bin/uv"
+  if [[ -z "$broken_uv" || "$broken_uv" -ef "$local_uv" ]] || ! "$local_uv" --version 2>/dev/null; then
+    fail "Cannot run ${broken_uv:-uv}. Repair your uv installation or check PATH and retry."
   fi
+  # The server also needs the working uv for upgrades on restart.
+  export PATH="$HOME/.local/bin:$original_path"
+  printf 'Cannot run %s. Using %s instead. Check PATH in future shells.\n' "$broken_uv" "$local_uv" >&2
 fi
-if [[ -z "$PYTHON" ]]; then
-  for candidate in python3.14 python3.13 python3.12 python3.11 python3.10 python3 python; do
-    if command -v "$candidate" &>/dev/null && python_ok "$candidate"; then
-      PYTHON=$(command -v "$candidate")
-      break
-    fi
-  done
-fi
-if [[ -z "$PYTHON" && -n "$UV" ]]; then
-  candidate=$("$UV" python find --system --no-python-downloads '>=3.10' 2>/dev/null || true)
-  if [[ -n "$candidate" ]] && python_ok "$candidate"; then PYTHON="$candidate"; fi
+# uv creates tool environments without the OS's venv or ensurepip packages.
+# Prefer managed Python, then try a compatible interpreter outside project venvs.
+find_python() {
+  python=$(uv python find --system "$1" --no-python-downloads "$2" 2>/dev/null) || return 1
+  "$python" -I -c 'import sqlite3, ssl; ssl.create_default_context()' 2>/dev/null
+}
+if ! find_python --managed-python '>=3.10' && ! find_python --no-managed-python '>=3.10'; then
+  confirm "Download Python 3.13 with uv?" || fail "Run uv python install 3.13 and retry."
+  uv python install 3.13 || fail "Could not download Python 3.13."
+  find_python --managed-python 3.13 ||
+    fail "Python 3.13 must run with SQLite and SSL support. Check the installation with uv python list."
 fi
 
-if [[ -z "$PYTHON" ]]; then
-  warn "AgentSquid needs Python 3.10 or newer; no compatible interpreter was found."
-  if command -v python3 &>/dev/null; then
-    warn "Found $(command -v python3): $(python3 --version 2>&1 || true)"
-  fi
-  if [[ -n "$UV" ]]; then
-    PROMPT="Install Python 3.13 with uv and continue?"
-  else
-    PROMPT="Install uv and Python 3.13 for AgentSquid?"
-  fi
-  if confirm "$PROMPT"; then
-    if [[ -z "$UV" ]]; then
-      UV_INSTALLER=$(mktemp -t agentsquid-uv.XXXXXX)
-      if curl -LsSf https://astral.sh/uv/install.sh -o "$UV_INSTALLER" &&
-          env UV_INSTALL_DIR="$HOME/.local/bin" UV_NO_MODIFY_PATH=1 sh "$UV_INSTALLER"; then
-        [[ ! -x "$HOME/.local/bin/uv" ]] || UV="$HOME/.local/bin/uv"
-      fi
-      rm -f "$UV_INSTALLER"
-    fi
-    if [[ -n "$UV" ]] && "$UV" python install 3.13; then
-      candidate=$("$UV" python find --system --no-python-downloads 3.13 2>/dev/null || true)
-      if [[ -n "$candidate" ]] && python_ok "$candidate"; then PYTHON="$candidate"; fi
-    fi
-  fi
-fi
-if [[ -z "$PYTHON" ]]; then
-  fail "Python 3.10+ is required. Install it with uv without replacing system Python:"
-  if [[ -z "$UV" ]]; then
-    echo '    curl -LsSf https://astral.sh/uv/install.sh | sh'
-    echo '    "$HOME/.local/bin/uv" python install 3.13'
-  else
-    printf '    %q python install 3.13\n' "$UV"
-  fi
-  echo '  Then download and run the installer at a terminal:'
-  echo '    curl -fsSL https://agentsquid.ai/install.sh -o /tmp/agentsquid-install.sh'
-  printf '    bash /tmp/agentsquid-install.sh'
-  if [[ ${#INSTALL_ARGS[@]} -gt 0 ]]; then printf ' %q' "${INSTALL_ARGS[@]}"; fi
-  printf '\n'
-  exit 1
-fi
-ok "Python: $("$PYTHON" --version 2>&1) ($PYTHON)"
-
-if ! command -v pipx &>/dev/null; then
-  warn "pipx not found — installing in its own virtualenv"
-  PIPX_BOOTSTRAP="$HOME/.local/share/agentsquid-installer/pipx"
-  PIPX_LOG=$(mktemp -t agentsquid-pipx.XXXXXX)
-  if "$PYTHON" -m venv "$PIPX_BOOTSTRAP" >"$PIPX_LOG" 2>&1 &&
-      run_logged_with_spinner "installing pipx" "$PIPX_LOG" "$PIPX_BOOTSTRAP/bin/python" -m pip install --quiet pipx; then
-    mkdir -p "$HOME/.local/bin"
-    ln -sf "$PIPX_BOOTSTRAP/bin/pipx" "$HOME/.local/bin/pipx"
-    pipx ensurepath &>/dev/null || true
-    ok "pipx installed"
-  else
-    fail "Could not install pipx with $PYTHON."
-    sed -n '1,40p' "$PIPX_LOG" >&2
-    warn "If this Python lacks venv support, install Python 3.13 with uv and retry."
-    rm -f "$PIPX_LOG"
-    exit 1
-  fi
-  rm -f "$PIPX_LOG"
+# Older uv releases only have a global prerelease policy. An explicit
+# prerelease lower bound opts in AgentSquid without opting in its dependencies.
+install_help=$(uv tool install --help) || fail "Update uv to a version with tool support."
+if [[ "$install_help" == *--prerelease-package* ]]; then
+  release_args=(--prerelease-package "agentsquid=$policy")
+elif [[ "$policy" == allow ]]; then
+  spec='agentsquid>=0.dev0'
+  release_args=(--prerelease explicit)
 else
-  ok "pipx found"
+  release_args=(--prerelease "$policy")
 fi
 
-# `pipx install` on an already-installed app is a no-op unless forced. Exact
-# version installs use --force so rc test installs replace an existing stable
-# package. Unpinned installs upgrade only when pipx already has agentsquid.
-echo ""
-PREVIOUS_VERSION=$(pipx runpip agentsquid show agentsquid 2>/dev/null | awk -F': ' '/^Version:/{print $2; exit}' || true)
-LOG_FILE=$(mktemp -t agentsquid-install.XXXXXX)
-if [[ "$APP_PRESENT" == "1" || -n "$PREVIOUS_VERSION" ]] && { [[ -z "$APP_PYTHON" ]] || ! python_ok "$APP_PYTHON"; }; then
-  warn "Rebuilding agentsquid's pipx environment with compatible Python"
-  MIGRATE_ARGS=(reinstall agentsquid --python "$PYTHON")
-  # Older pipx versions do not accept --pip-args on reinstall. The
-  # subsequent upgrade applies this invocation's prerelease policy.
-  if ! run_logged_with_spinner "updating agentsquid Python" "$LOG_FILE" pipx "${MIGRATE_ARGS[@]}"; then
-    fail "Could not rebuild agentsquid's Python environment."
-    sed -n '1,40p' "$LOG_FILE" >&2
-    rm -f "$LOG_FILE"
-    exit 1
-  fi
-fi
-if [[ -n "$VERSION" ]]; then
-  if run_logged_with_spinner "installing agentsquid ${VERSION}" "$LOG_FILE" pipx install --force --python "$PYTHON" "$PACKAGE_SPEC"; then
-    ok "agentsquid ${VERSION} installed"
-  else
-    fail "could not install ${PACKAGE_SPEC}"
-    sed -n '1,40p' "$LOG_FILE" >&2
-    rm -f "$LOG_FILE"
-    exit 1
-  fi
-elif [[ "$APP_PRESENT" == "1" || -n "$PREVIOUS_VERSION" ]]; then
-  if [[ "$ALLOW_PRE" == "1" ]]; then
-    upgrade_ok=0
-    run_logged_with_spinner "upgrading agentsquid (${INSTALL_LABEL})" "$LOG_FILE" pipx upgrade agentsquid --pip-args=--pre && upgrade_ok=1
-  else
-    upgrade_ok=0
-    run_logged_with_spinner "upgrading agentsquid (${INSTALL_LABEL})" "$LOG_FILE" pipx upgrade agentsquid && upgrade_ok=1
-  fi
-  if [[ "$upgrade_ok" == "1" ]]; then
-    ok "agentsquid package resolved"
-  else
-    fail "could not upgrade ${PACKAGE_SPEC}"
-    sed -n '1,40p' "$LOG_FILE" >&2
-    rm -f "$LOG_FILE"
-    exit 1
-  fi
-else
-  if [[ "$ALLOW_PRE" == "1" ]]; then
-    install_ok=0
-    run_logged_with_spinner "installing agentsquid" "$LOG_FILE" pipx install --python "$PYTHON" "$PACKAGE_SPEC" --pip-args=--pre && install_ok=1
-  else
-    install_ok=0
-    run_logged_with_spinner "installing agentsquid" "$LOG_FILE" pipx install --python "$PYTHON" "$PACKAGE_SPEC" && install_ok=1
-  fi
-  if [[ "$install_ok" == "1" ]]; then
-    ok "agentsquid installed"
-  else
-    fail "could not install ${PACKAGE_SPEC}"
-    sed -n '1,40p' "$LOG_FILE" >&2
-    rm -f "$LOG_FILE"
-    exit 1
-  fi
-fi
-rm -f "$LOG_FILE"
+tools=$(uv tool dir)
+bin=$(uv tool dir --bin)
+cli="$bin/agentsquid"
+installed="$tools/agentsquid/bin/agentsquid"
+action=start
+[[ ! -f "$tools/agentsquid/uv-receipt.toml" ]] || action=restart
 
-INSTALLED_VERSION=$(pipx runpip agentsquid show agentsquid 2>/dev/null | awk -F': ' '/^Version:/{print $2; exit}' || true)
-RESTART_AFTER_INSTALL=$APP_PRESENT
-if [[ -n "$INSTALLED_VERSION" ]]; then
-  if [[ -n "$PREVIOUS_VERSION" && "$PREVIOUS_VERSION" != "$INSTALLED_VERSION" ]]; then
-    ok "upgraded agentsquid ${PREVIOUS_VERSION} → ${INSTALLED_VERSION}"
-    RESTART_AFTER_INSTALL=1
-  elif [[ -n "$PREVIOUS_VERSION" ]]; then
-    ok "agentsquid already at ${INSTALLED_VERSION}"
-    RESTART_AFTER_INSTALL=1
-  else
-    ok "installed version: agentsquid ${INSTALLED_VERSION}"
+# -ef cannot identify a dangling link left by an interrupted installation.
+points_to_tool() {
+  local target relative
+  [[ -L "$cli" ]] || return 1
+  [[ "$cli" -ef "$1" ]] && return 0
+  target=$(readlink "$cli") || return 1
+  [[ "$target" == "$1" ]] && return 0
+  [[ "$target" != /* ]] || return 1
+  relative=$("$python" -I -c 'import os, sys; print(os.path.relpath(os.path.realpath(sys.argv[1]), os.path.realpath(sys.argv[2])))' "$1" "$bin") || return 1
+  [[ "$target" == "$relative" ]]
+}
+
+# Only move a shortcut proven to belong to pipx. Keep its environment for rollback.
+prepare_pipx_migration() {
+  local venvs old
+  venvs=$(pipx environment --value PIPX_LOCAL_VENVS 2>/dev/null) || venvs=''
+  old="$venvs/agentsquid/bin/agentsquid"
+  if [[ -n "$venvs" && -f "$old" ]]; then action=restart; fi
+  if [[ -z "$venvs" ]] || ! points_to_tool "$old"; then
+    # pipx may be missing or using a different home than the original install.
+    # Only migrate a legacy target with both the pipx layout and its receipt.
+    [[ -L "$cli" ]] || return 0
+    old=$(readlink "$cli") || return 0
+    [[ "$old" == /* ]] || old="$bin/$old"
+    [[ "$old" == */venvs/agentsquid/bin/agentsquid &&
+       -f "${old%/bin/agentsquid}/pipx_metadata.json" ]] || return 0
+    if [[ -f "$old" ]]; then action=restart; fi
   fi
-else
-  warn "installed version could not be determined"
+  backup=$(mktemp -d "$bin/.agentsquid-migration.XXXXXX")
+  mv "$cli" "$backup/agentsquid"
+}
+
+finish_migration() {
+  [[ -n "$backup" ]] || return 0
+  if [[ "$ready" == yes ]]; then
+    rm -f "$backup/agentsquid"
+  elif [[ ! -e "$cli" && ! -L "$cli" ]] || points_to_tool "$installed"; then
+    mv -f "$backup/agentsquid" "$cli"
+  else
+    echo "Previous pipx shortcut saved at $backup/agentsquid" >&2
+    return 0
+  fi
+  rmdir "$backup"
+}
+
+backup=''
+ready=no
+trap finish_migration EXIT
+prepare_pipx_migration
+if [[ -e "$cli" || -L "$cli" ]] && ! points_to_tool "$installed"; then
+  fail "Existing command at $cli. Check its owner or set UV_TOOL_BIN_DIR and retry."
 fi
 
-# pipx's shim dir isn't necessarily on PATH yet in this same shell — `pipx
-# ensurepath` only edits shell rc files for future shells, it can't affect
-# the process already running this script.
-export PATH="$PATH:$HOME/.local/bin"
-
-# ── start it through the installed CLI lifecycle ───────────────────────────
-SQUID_HOME="$HOME/.squid"
-CONFIG="$SQUID_HOME/squid.yaml"
-SERVER_LOG="$SQUID_HOME/logs/server.log"
-mkdir -p "$SQUID_HOME/logs"
-
-echo ""
-# `agentsquid start`/`restart` already polls its own health check and prints
-# "agentsquid is up -> ..." plus any Tailscale access URLs (see
-# _lifecycle_start/_print_tailscale_access in agent/server.py) — run it
-# directly rather than capturing it, so that output reaches the user as-is
-# instead of being reimplemented (and losing the Tailscale lines) here.
-if [[ "$RESTART_AFTER_INSTALL" == "1" ]]; then
-  if ! agentsquid restart; then
-    fail "could not restart agentsquid"
-    exit 1
-  fi
-else
-  if ! agentsquid start; then
-    fail "could not start agentsquid"
-    exit 1
-  fi
+echo "Installing $spec with uv..."
+uv tool install --no-python-downloads --upgrade --reinstall-package agentsquid --python "$python" "${release_args[@]}" "$spec" ||
+  fail "uv installation failed. Check the error above, disk space, permissions and CA certificates."
+[[ -x "$installed" && "$cli" -ef "$installed" ]] ||
+  fail "Check the uv tool shortcut at $cli. Expected $installed."
+if [[ "$(PATH="$original_path" command -v agentsquid || true)" != "$cli" ]]; then
+  printf 'For future shells, put %q first on PATH.\n' "$bin"
 fi
-
-echo ""
-echo -e "  ${BOLD}Active runs:${RESET} let them finish, or use /stop or /stopall in Squid"
-echo -e "  ${BOLD}Start app:${RESET} agentsquid start"
-echo -e "  ${BOLD}Stop app:${RESET}  agentsquid stop"
-echo -e "  ${BOLD}Restart:${RESET}   agentsquid restart"
-echo -e "  ${BOLD}Status:${RESET}    agentsquid status"
-echo -e "  ${BOLD}Config:${RESET} $CONFIG"
-echo -e "  ${BOLD}Logs:${RESET}   tail -f $SERVER_LOG"
-echo ""
+"$cli" "$action" || fail "Could not $action AgentSquid. Check $HOME/.squid/logs/boot.log."
+ready=yes
+echo "Commands: agentsquid status | start | stop | restart"
+echo "Config: $HOME/.squid/squid.yaml"
+} </dev/null
