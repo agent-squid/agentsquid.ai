@@ -1,0 +1,35 @@
+name: Linux installer smoke test
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published AgentSquid version to test
+        required: true
+        type: string
+      previous:
+        description: Previous published version for an additional upgrade test
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        image: ['debian:bookworm-slim', 'ubuntu:24.04']
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    env:
+      IMAGE: ${{ matrix.image }}
+      VERSION: ${{ inputs.version }}
+      PREVIOUS: ${{ inputs.previous }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Fresh install
+        run: bash scripts/test-install-linux.sh "$IMAGE" "$VERSION"
+      - name: Upgrade an existing installation
+        if: inputs.previous != ''
+        run: bash scripts/test-install-linux.sh "$IMAGE" "$VERSION" "$PREVIOUS"

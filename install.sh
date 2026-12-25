@@ -48,34 +48,48 @@ run_install() {
   return "$rc"
 }
 
-ensure_rsync() {
-  rsync --version >/dev/null 2>&1 && return 0
+ensure_system_tools() {
+  local -a packages=()
+  rsync --version >/dev/null 2>&1 || packages+=(rsync)
+  # Match the PID check used by agentsquid stop, including on BusyBox hosts.
+  local need_ps=0
+  ps -p "$$" -o command= >/dev/null 2>&1 || need_ps=1
+  (( ${#packages[@]} || need_ps )) || return 0
   local manager install_status=0
   local -a install_cmd
   for manager in apt-get dnf yum apk brew; do
     command -v "$manager" >/dev/null || continue
+    if (( need_ps )); then
+      case "$manager" in
+        dnf|yum) packages+=(procps-ng) ;;
+        brew) fail "Restore the system ps command in PATH and retry." ;;
+        *) packages+=(procps) ;;
+      esac
+    fi
     case "$manager" in
-      apk) install_cmd=(apk add rsync) ;;
-      brew) install_cmd=(brew install rsync) ;;
-      *) install_cmd=("$manager" install -y rsync) ;;
+      apk) install_cmd=(apk add "${packages[@]}") ;;
+      brew) install_cmd=(brew install "${packages[@]}") ;;
+      *) install_cmd=("$manager" install -y "${packages[@]}") ;;
     esac
     if [[ "$manager" != brew && "$EUID" != 0 ]]; then
-      command -v sudo >/dev/null || fail "Ask an administrator to install rsync and retry."
+      command -v sudo >/dev/null || fail "Ask an administrator to install ${packages[*]} and retry."
       install_cmd=(sudo "${install_cmd[@]}")
     fi
-    confirm "AgentSquid needs rsync for context sync. Run ${install_cmd[*]}?" ||
-      fail "Install rsync with '${install_cmd[*]}' and retry."
-    # A pending package can fail configuration even after rsync is installed.
-    echo "Installing rsync..."
+    confirm "AgentSquid needs ${packages[*]}. Run ${install_cmd[*]}?" ||
+      fail "Install ${packages[*]} with '${install_cmd[*]}' and retry."
+    # A pending package can fail configuration even after the tools are installed.
+    echo "Installing ${packages[*]}..."
     run_install "${install_cmd[@]}" || install_status=$?
     rsync --version >/dev/null 2>&1 ||
       fail "Cannot run rsync. Check the package manager output and PATH, then retry."
+    ps -p "$$" -o command= >/dev/null 2>&1 ||
+      fail "Cannot inspect processes with ps. Install a compatible ps and check PATH."
     if (( install_status != 0 )); then
-      echo "Warning: $manager exited with code $install_status, but rsync works. Continuing. Review the package errors above." >&2
+      echo "Warning: $manager exited with code $install_status, but the required tools work. Continuing. Review the package errors above." >&2
     fi
     return 0
   done
-  fail "Install rsync with your system package manager and retry."
+  fail "Install rsync and a compatible ps with your system package manager and retry."
 }
 
 # Parse the whole setup before running it so a truncated curl | bash cannot
@@ -85,7 +99,7 @@ original_path=$PATH
 export PATH="$PATH:$HOME/.local/bin"
 [[ -d "$HOME" && -w "$HOME" ]] || fail "Check permissions on $HOME."
 echo "[1/3] Checking prerequisites..."
-ensure_rsync
+ensure_system_tools
 if ! command -v uv >/dev/null; then
   confirm "Install uv for your user account?" ||
     fail "Install uv from https://docs.astral.sh/uv/ and retry."

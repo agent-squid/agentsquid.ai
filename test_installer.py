@@ -67,6 +67,7 @@ class InstallerTests(unittest.TestCase):
         self.old = self.home / 'venvs/agentsquid/bin/agentsquid'
         self.env = dict(HOME=str(self.home), PATH=f'{self.home}:/usr/bin:/bin')
         self.executable(self.home / 'rsync', 'exit 0')
+        self.executable(self.home / 'ps', 'exit 0')
         self.executable(self.home / 'uv', '''
 echo "$*" >> "$HOME/calls"
 case "$1 $2" in
@@ -326,11 +327,19 @@ esac
         self.assertFalse((self.home / 'calls').exists())
         self.assertTrue(self.cli.samefile(self.old))
 
+    def test_missing_or_incompatible_ps(self):
+        self.missing_rsync()
+        (self.home / 'ps').unlink()
+        self.assertIn('apt-get install -y rsync procps', self.install(success=False))
+        self.executable(self.home / 'rsync', 'exit 0')
+        self.executable(self.home / 'ps', 'exit 1')
+        self.assertIn('apt-get install -y procps', self.install(success=False))
+
     def test_confirmed_rsync_install_checks_result(self):
         self.missing_rsync()
         source = (ROOT / 'install.sh').read_text()
         helper = source[:source.index('# Parse the whole setup')]
-        script = helper + 'confirm() { return 0; }\nensure_rsync\n'
+        script = helper + 'confirm() { return 0; }\nensure_system_tools\n'
         for installed in (False, True):
             for code in (0, 100):
                 with self.subTest(installed=installed, code=code):
