@@ -138,8 +138,8 @@ tools=$(uv tool dir)
 bin=$(uv tool dir --bin)
 cli="$bin/agentsquid"
 installed="$tools/agentsquid/bin/agentsquid"
-action=start
-[[ ! -f "$tools/agentsquid/uv-receipt.toml" ]] || action=restart
+existing=no
+if [[ -f "$tools/agentsquid/uv-receipt.toml" || -f "$installed" ]]; then existing=yes; fi
 
 # -ef cannot identify a dangling link left by an interrupted installation.
 points_to_tool() {
@@ -158,7 +158,7 @@ prepare_pipx_migration() {
   local venvs old
   venvs=$(pipx environment --value PIPX_LOCAL_VENVS 2>/dev/null) || venvs=''
   old="$venvs/agentsquid/bin/agentsquid"
-  if [[ -n "$venvs" && -f "$old" ]]; then action=restart; fi
+  if [[ -n "$venvs" && -f "$old" ]]; then existing=yes; fi
   if [[ -z "$venvs" ]] || ! points_to_tool "$old"; then
     # pipx may be missing or using a different home than the original install.
     # Only migrate a legacy target with both the pipx layout and its receipt.
@@ -167,8 +167,13 @@ prepare_pipx_migration() {
     [[ "$old" == /* ]] || old="$bin/$old"
     [[ "$old" == */venvs/agentsquid/bin/agentsquid &&
        -f "${old%/bin/agentsquid}/pipx_metadata.json" ]] || return 0
-    if [[ -f "$old" ]]; then action=restart; fi
   fi
+  # A broken shortcut can still belong to a running server.
+  existing=yes
+  save_shortcut
+}
+
+save_shortcut() {
   backup=$(mktemp -d "$bin/.agentsquid-migration.XXXXXX")
   mv "$cli" "$backup/agentsquid"
 }
@@ -179,8 +184,9 @@ finish_migration() {
     rm -f "$backup/agentsquid"
   elif [[ ! -e "$cli" && ! -L "$cli" ]] || points_to_tool "$installed"; then
     mv -f "$backup/agentsquid" "$cli"
+    echo "Restored the previous shortcut at $cli." >&2
   else
-    echo "Previous pipx shortcut saved at $backup/agentsquid" >&2
+    echo "Previous shortcut saved at $backup/agentsquid" >&2
     return 0
   fi
   rmdir "$backup"
@@ -190,8 +196,14 @@ backup=''
 ready=no
 trap finish_migration EXIT
 prepare_pipx_migration
-if [[ -e "$cli" || -L "$cli" ]] && ! points_to_tool "$installed"; then
-  fail "Existing command at $cli. Check its owner or set UV_TOOL_BIN_DIR and retry."
+if [[ -e "$cli" || -L "$cli" ]]; then
+  points_to_tool "$installed" ||
+    fail "Existing command at $cli. Check its owner or set UV_TOOL_BIN_DIR and retry."
+  existing=yes
+  # Without its receipt uv refuses to replace even its own shortcut.
+  if [[ ! -f "$tools/agentsquid/uv-receipt.toml" ]]; then
+    save_shortcut
+  fi
 fi
 
 echo "[2/3] Installing $spec..."
@@ -202,12 +214,22 @@ run_install uv tool install --no-python-downloads --upgrade --reinstall-package 
 if [[ "$(PATH="$original_path" command -v agentsquid || true)" != "$cli" ]]; then
   printf 'For future shells, put %q first on PATH.\n' "$bin"
 fi
-if [[ "$action" == restart ]]; then
+# A running server would restart with its old Python, even after pipx migration.
+if [[ "$existing" == yes ]]; then
   echo "[3/3] Restarting AgentSquid..."
+  "$cli" stop || fail "Could not stop AgentSquid. Check $HOME/.squid/logs/boot.log."
 else
   echo "[3/3] Starting AgentSquid..."
 fi
-"$cli" "$action" || fail "Could not $action AgentSquid. Check $HOME/.squid/logs/boot.log."
+"$cli" start || {
+  echo "Could not confirm startup. Check $HOME/.squid/logs/boot.log." >&2
+  # The EXIT trap may restore a legacy shortcut. Diagnose the new tool directly.
+  printf 'Check with %q status. If stopped, retry with %q start.\n' "$installed" "$installed" >&2
+  if [[ -n "$backup" ]]; then
+    echo "Rerun the installer to finish switching the shortcut to uv." >&2
+  fi
+  exit 1
+}
 ready=yes
 echo "Commands: agentsquid status | start | stop | restart"
 echo "Config: $HOME/.squid/squid.yaml"

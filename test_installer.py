@@ -126,6 +126,7 @@ esac
 
     def test_install_progress(self):
         output = self.install()
+        self.assertNotIn('cli stop', output)
         for phase in ('[1/3] Checking', '[2/3] Installing', '[3/3] Starting', 'cli start'):
             self.assertIn(phase, output)
         self.assertNotIn('example-dependency', output)
@@ -144,7 +145,7 @@ esac
 
     def test_migration(self):
         self.legacy()
-        self.assertIn('cli restart', self.install())
+        self.assertIn('cli stop\ncli start', self.install())
         self.assertTrue(self.old.exists())
         self.assertFalse(self.cli.samefile(self.old))
 
@@ -152,7 +153,7 @@ esac
         self.legacy()
         self.executable(self.home / 'pipx', 'exit 1')
         (self.old.parents[1] / 'pipx_metadata.json').write_text('{}')
-        self.assertIn('cli restart', self.install())
+        self.assertIn('cli stop\ncli start', self.install())
         self.assertTrue(self.old.exists())
         self.assertFalse(self.cli.samefile(self.old))
 
@@ -160,7 +161,7 @@ esac
         self.legacy()
         self.executable(self.home / 'pipx', 'echo "$HOME/other/venvs"')
         (self.old.parents[1] / 'pipx_metadata.json').write_text('{}')
-        self.assertIn('cli restart', self.install())
+        self.assertIn('cli stop\ncli start', self.install())
         self.assertTrue(self.old.exists())
         self.assertFalse(self.cli.samefile(self.old))
 
@@ -196,11 +197,23 @@ esac
         self.install(success=False)
         self.assertTrue(self.cli.samefile(self.old))
 
-    def test_failed_restart_restores_pipx_shortcut(self):
+    def test_failed_start_explains_recovery(self):
         self.legacy()
-        self.executable(self.home / 'demo', 'exit 1')
+        self.executable(self.home / 'demo', 'echo "cli $*"; [[ "$1" == stop ]]')
         output = self.install(success=False)
-        self.assertIn('Could not restart', output)
+        self.assertIn('cli stop\ncli start', output)
+        self.assertIn('Restored the previous shortcut', output)
+        installed = self.home / 'tools/agentsquid/bin/agentsquid'
+        self.assertIn(f'If stopped, retry with {installed} start', output)
+        self.assertIn('Rerun the installer', output)
+        self.assertTrue(self.cli.samefile(self.old))
+
+    def test_failed_stop_restores_pipx_shortcut(self):
+        self.legacy()
+        self.executable(self.home / 'demo', 'echo "cli $*"; exit 1')
+        output = self.install(success=False)
+        self.assertIn('Could not stop', output)
+        self.assertNotIn('cli start', output)
         self.assertIn(str(self.home / '.squid/logs/boot.log'), output)
         self.assertTrue(self.cli.samefile(self.old))
 
@@ -248,7 +261,7 @@ esac
 
     def test_missing_pipx_target_is_replaced(self):
         self.cli.symlink_to(self.old)
-        self.assertIn('cli start', self.install())
+        self.assertIn('cli stop\ncli start', self.install())
         self.assertTrue(self.cli.exists())
 
     def test_missing_relative_pipx_target_is_replaced(self):
@@ -256,7 +269,7 @@ esac
         (self.home / 'managed python').unlink()
         (self.home / 'managed python').symlink_to(sys.executable)
         self.cli.symlink_to(os.path.relpath(self.old, self.bin))
-        self.assertIn('cli start', self.install())
+        self.assertIn('cli stop\ncli start', self.install())
         self.assertTrue(self.cli.exists())
 
     def test_missing_pipx_target_is_restored_on_failure(self):
@@ -359,7 +372,7 @@ esac
                 wheel.writestr('demo.py', """import os, sys, importlib.metadata as m
 def main():
     print("fixture", m.version("agentsquid"), sys.argv[1])
-    return int(os.environ.get("FAIL_START", "0"))
+    return int(os.environ.get("FAIL_START", "0")) if sys.argv[1] == "start" else 0
 """)
                 wheel.writestr(base+'WHEEL', 'Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n')
                 wheel.writestr(base+'METADATA', f'Metadata-Version: 2.1\nName: agentsquid\nVersion: {version}\n')
@@ -372,11 +385,11 @@ def main():
         self.prepare_real_uv()
         self.legacy()
         self.env['FAIL_START'] = '1'
-        self.assertIn('fixture 1.1 restart', self.install(success=False))
+        self.assertIn('fixture 1.1 stop\nfixture 1.1 start', self.install(success=False))
         self.assertTrue(self.cli.samefile(self.old))
         self.assertTrue((self.home / 'tools/agentsquid/uv-receipt.toml').is_file())
         del self.env['FAIL_START']
-        self.assertIn('fixture 1.1 restart', self.install())
+        self.assertIn('fixture 1.1 stop\nfixture 1.1 start', self.install())
         self.assertTrue(self.cli.samefile(self.home / 'tools/agentsquid/bin/agentsquid'))
         self.assertTrue(self.old.exists())
         self.assertFalse(list(self.bin.glob('.agentsquid-migration.*')))
@@ -385,11 +398,11 @@ def main():
     def test_real_uv_offline(self):
         uv = self.prepare_real_uv()
         self.assertIn('fixture 1.0 start', self.install('--version', '1.0'))
-        self.assertIn('fixture 1.1 restart', self.install())
-        self.assertIn('fixture 1.2rc1 restart', self.install('--pre'))
-        self.assertIn('fixture 1.1 restart', self.install())
-        self.assertIn('fixture 1.0 restart', self.install('--version=1.0'))
-        self.assertIn('fixture 1.2rc1 restart', self.install('--version=1.2rc1'))
+        self.assertIn('fixture 1.1 stop\nfixture 1.1 start', self.install())
+        self.assertIn('fixture 1.2rc1 stop\nfixture 1.2rc1 start', self.install('--pre'))
+        self.assertIn('fixture 1.1 stop\nfixture 1.1 start', self.install())
+        self.assertIn('fixture 1.0 stop\nfixture 1.0 start', self.install('--version=1.0'))
+        self.assertIn('fixture 1.2rc1 stop\nfixture 1.2rc1 start', self.install('--version=1.2rc1'))
         # The Settings command must remove a pin, unlike plain tool upgrade.
         for pin in ('1.0', '1.2rc1'):
             self.install('--version=' + pin)
@@ -400,10 +413,19 @@ def main():
             self.assertIn('fixture 1.1 check', output)
             receipt = (self.home / 'tools/agentsquid/uv-receipt.toml').read_text()
             self.assertNotIn('specifier = "==', receipt)
+        # A shortcut alone also identifies an interrupted uv installation.
+        (self.home / 'tools/agentsquid/uv-receipt.toml').unlink()
+        self.assertIn('fixture 1.1 stop\nfixture 1.1 start', self.install())
+
+        # A running tool may outlive both its receipt and its shortcut.
+        self.cli.unlink()
+        (self.home / 'tools/agentsquid/uv-receipt.toml').unlink()
+        self.assertIn('fixture 1.1 stop\nfixture 1.1 start', self.install())
+
         # An interrupted upgrade can leave a valid receipt and dangling shortcut.
         (self.home / 'tools/agentsquid/bin/agentsquid').unlink()
         self.assertTrue(self.cli.is_symlink())
-        self.assertIn('fixture 1.1 restart', self.install())
+        self.assertIn('fixture 1.1 stop\nfixture 1.1 start', self.install())
 
         # Simulate an offline host with Python on PATH but no managed installs.
         python = subprocess.check_output(
@@ -411,4 +433,4 @@ def main():
             env=self.env, text=True).strip()
         (self.home / 'python3').symlink_to(python)
         self.env['UV_PYTHON_INSTALL_DIR'] = str(self.home / 'empty')
-        self.assertIn('fixture 1.1 restart', self.install())
+        self.assertIn('fixture 1.1 stop\nfixture 1.1 start', self.install())
