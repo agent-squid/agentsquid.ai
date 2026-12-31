@@ -20,7 +20,7 @@ async function check(browser, width) {
   await page.goto('http://demo.test/intro.html#parallel');
   await page.waitForSelector('[data-tour=parallel][aria-pressed=true]');
   if (width === 1280) {
-    assert.equal((await page.locator('.stage').boundingBox()).height, 680);
+    assert.equal((await page.locator('.stage').boundingBox()).height, 760);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.click('[data-tour=handoff]');
     const input = page.frameLocator('.desktop').locator('#input');
@@ -142,6 +142,22 @@ async function check(browser, width) {
     const expected = { handoff: 'one charge', parallel: 'simultaneous retries', mobile: '24 checkout tests passed' }[name];
     for (const selector of name === 'mobile' ? ['.desktop', '.phone'] : ['.desktop']) {
       await page.frameLocator(selector).locator('#messages .msg.assistant').filter({ hasText: expected }).waitFor({ state: 'attached' });
+    }
+    if (name === 'handoff') {
+      const chat = page.frameLocator('.desktop').locator('#messages');
+      const gap = await chat.evaluate(async el => {
+        const settle = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        await settle();
+        const bottomGap = () => el.scrollHeight - el.clientHeight - el.scrollTop;
+        const initial = bottomGap();
+        el.style.maxHeight = '180px';
+        await settle();
+        const resized = bottomGap();
+        const overflow = el.scrollHeight > el.clientHeight;
+        el.style.removeProperty('max-height');
+        return { initial, resized, overflow };
+      });
+      assert.ok(gap.overflow && gap.initial <= 1 && gap.resized <= 1, JSON.stringify(gap));
     }
     if (width < 600 && name === 'mobile') {
       await page.click('.view-toggle');

@@ -5,6 +5,16 @@
   function notify(type) {
     parent.postMessage({ type, revision }, '*');
   }
+  // The composer can wrap after the frame renders, shrinking the chat viewport.
+  function followConversation() {
+    messages.scrollTop = messages.scrollHeight;
+    const pin = messages.querySelector('.msg-pin-btn[data-demo-target]');
+    if (pin) {
+      const offset = pin.getBoundingClientRect().top - messages.getBoundingClientRect().top;
+      if (offset < 0) messages.scrollTop += offset - 8;
+    }
+  }
+  const chatLayout = new ResizeObserver(followConversation);
   let typingTimer;
   function showDraft(text) {
     clearTimeout(typingTimer);
@@ -97,8 +107,10 @@
       target.style.visibility = 'visible';
     }
     input.readOnly = true;
-    messages.scrollTop = messages.scrollHeight;
-    if (pin) pin.scrollIntoView({ block: 'nearest' });
+    chatLayout.disconnect();
+    chatLayout.observe(messages);
+    for (const row of messages.children) chatLayout.observe(row);
+    followConversation();
     document.body.dataset.step = revision;
   }
   const style = document.createElement('style');

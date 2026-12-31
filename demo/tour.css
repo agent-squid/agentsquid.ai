@@ -15,7 +15,7 @@
 .journeys button[aria-pressed=true] {background:#f0704017;color:var(--accent);box-shadow:inset 3px 0 var(--accent)}
 .journeys button:hover,.transport button:hover {color:white}
 .player {border:1px solid var(--line-strong); border-radius:22px; background:var(--surface); overflow:hidden; box-shadow:0 24px 65px #0004}
-.stage {position:relative;height:680px; background:radial-gradient(ellipse at 70% 15%,#304343,transparent 65%),linear-gradient(130deg,#362627,#191923)}
+.stage {position:relative;height:760px; background:radial-gradient(ellipse at 70% 15%,#304343,transparent 65%),linear-gradient(130deg,#362627,#191923)}
 .stage>img {width:100%;object-fit:contain}
 .stage iframe {position:absolute;top:12px;transform-origin:top left;outline:1px solid #515160;border:0;border-radius:14px;background:#0f0f13}
 .stage .phone {outline:5px solid #585864;border-radius:30px}
@@ -47,7 +47,7 @@
 }
 @media(max-width:620px){
   .tour h1 {font-size:36px}
-  .stage {height:clamp(440px,68svh,680px)}
+  .stage {height:clamp(480px,76svh,760px)}
   .coach {margin:8px 8px 0;gap:6px;padding:10px}
   .count {display:none}
   .tour .next {max-width:100px;padding:9px}
