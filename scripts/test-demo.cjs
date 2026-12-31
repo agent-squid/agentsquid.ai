@@ -42,6 +42,11 @@ async function check(browser, width) {
     for (let i = 1; i < samples.length; i++) {
       assert.equal(samples[i].slice(0, -1), samples[i - 1]);
     }
+    const desktop = page.frameLocator('.desktop');
+    await desktop.locator('#send-btn').click();
+    await desktop.locator('.msg-thinking').waitFor();
+    await desktop.locator('.msg-thinking').waitFor({ state: 'detached', timeout: 3000 });
+    await desktop.locator('.msg.assistant').filter({ hasText: 'idempotency key' }).waitFor();
     await page.emulateMedia({ reducedMotion: 'reduce' });
   }
   if (width === 390) {
@@ -64,7 +69,14 @@ async function check(browser, width) {
       await client.locator('body[data-step="' + revision + '"]').waitFor({ state: 'attached' });
       if (name === 'handoff') {
         const messages = client.locator('#messages > .msg');
-        assert.equal(await messages.count(), Math.min(i - 1, 6) + Number(i === 11));
+        const working = [2, 4, 6, 11].includes(i);
+        assert.equal(await messages.count(), Math.min(i - 1, 6) + Number(i === 11) + Number(working));
+        assert.equal(await client.locator('.msg-thinking').count(), Number(working));
+        if (working) {
+          for (const control of ['.thinking-kill-btn', '.thinking-edit-btn']) {
+            assert.ok(await messages.last().locator(control).isVisible(), control);
+          }
+        }
         const codex = i >= 10;
         const gauge = client.locator(codex ? '#codex-5h-pct' : '#quota-5h-pct');
         await gauge.waitFor({ state: 'visible' });

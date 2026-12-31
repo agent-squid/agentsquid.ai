@@ -77,7 +77,7 @@ function schedule() {
   find('.play').textContent = playing ? 'Ⅱ' : '▶';
   find('.play').ariaLabel = playing ? 'Pause' : 'Play';
   root.classList.toggle('paused', !playing);
-  if (playing && !document.hidden && [...devices.values()].every(d => d.hidden || d.dataset.ready)) timer = setTimeout(advance, 4600);
+  if (playing && !document.hidden && [...devices.values()].every(d => d.hidden || d.dataset.ready)) timer = setTimeout(advance, journeys[journey][index].duration ?? 4600);
 }
 function pause() {
   playing = false;
