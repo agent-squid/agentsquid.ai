@@ -196,6 +196,12 @@ const SEO_META = {
     schema: "BlogPosting",
     published: "2026-10-31",
   },
+  "blog/remote-squid.html": {
+    description: "Run a signed-in browser test on your laptop from your phone, or close the lid while a cloud VM keeps testing. Remote Squid brings the answers back to one topic.",
+    type: "article",
+    schema: "BlogPosting",
+    published: "2026-12-31",
+  },
   "blog/running-multiple-subscriptions.html": {
     description: "Give work and personal subscriptions their own agents, switch between them in one Squid chat, and choose which context follows.",
     type: "article",

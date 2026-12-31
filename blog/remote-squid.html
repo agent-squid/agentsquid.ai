@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>One Squid topic, two machines - AgentSquid Blog</title>
+  <meta name="description" content="Run a signed-in browser test on your laptop from your phone, or close the lid while a cloud VM keeps testing. Remote Squid brings the answers back to one topic." />
+  <link rel="icon" type="image/png" href="../agent_squid_400.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono&display=swap" />
+  <style>
+    :root {
+      --bg: #0b0b10; --surface: #12121a; --ink: #f1ece4; --muted: #aaa59d;
+      --dim: #706c66; --line: #252534; --accent: #f07040; --accent-2: #77c6b3;
+      --accent-3: #d8b867; --mono: 'JetBrains Mono', 'Courier New', monospace;
+      --font: 'Rubik', system-ui, sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: linear-gradient(180deg, rgba(240, 112, 64, 0.08), transparent 320px), var(--bg); color: var(--ink); font-family: var(--font); line-height: 1.6; min-height: 100vh; }
+    a { color: var(--accent-2); }
+    .nav { align-items: center; background: rgba(11, 11, 16, 0.9); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); display: flex; gap: 1rem; justify-content: space-between; padding: 0.9rem 2.5rem; position: sticky; top: 0; z-index: 10; }
+    .brand { align-items: center; color: var(--ink); display: flex; gap: 0.65rem; font-weight: 700; text-decoration: none; white-space: nowrap; }
+    .brand img { background: radial-gradient(circle at 50% 45%, rgba(245, 160, 96, 0.22) 0%, rgba(208, 106, 58, 0.12) 60%, rgba(208, 106, 58, 0.04) 100%); border: 2px solid rgba(240, 112, 64, 0.5); border-radius: 50%; height: 34px; object-fit: cover; transform: scale(1.08); width: 34px; }
+    .brand span { color: var(--accent); }
+    .nav-links { align-items: center; display: flex; gap: 1rem; }
+    .nav-links a { color: var(--muted); font-size: 0.82rem; font-weight: 600; text-decoration: none; }
+    .nav-links a:hover { color: var(--ink); }
+    .nav-links .install { background: var(--accent); border-radius: 7px; color: #fff; padding: 0.48rem 0.85rem; }
+    .mobile-page-title, .nav-burger { display: none; }
+    article { margin: 0 auto; max-width: 720px; padding: 4rem 2.5rem 5rem; }
+    .post-meta { color: var(--dim); font-family: var(--mono); font-size: 0.78rem; letter-spacing: 0.04em; margin-bottom: 1rem; text-transform: uppercase; }
+    h1 { font-size: 2.7rem; line-height: 1.06; margin-bottom: 1.5rem; }
+    article p { color: var(--muted); font-size: 1.05rem; margin-bottom: 1.3rem; }
+    article h2 { color: var(--ink); font-size: 1.55rem; margin: 2.4rem 0 1rem; }
+    article ol, article ul { color: var(--muted); font-size: 1rem; margin: 0 0 1.3rem 1.3rem; }
+    article li { margin-bottom: 0.65rem; }
+    article strong { color: var(--ink); }
+    article code { background: var(--surface); border-radius: 4px; color: var(--accent-2); font-family: var(--mono); font-size: 0.88em; padding: 0.1rem 0.35rem; }
+    article pre { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; margin: 0 0 1.3rem; overflow-x: auto; padding: 1rem; }
+    article pre code { background: none; display: block; font-size: 0.82rem; padding: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    article pre code span { color: var(--muted); }
+    figure { margin: 1.5rem auto 2rem; max-width: 530px; }
+    figure img { display: block; width: 100%; border-radius: 12px; }
+    figcaption { margin-top: .5rem; font-size: .9rem; color: var(--muted); }
+    .back { color: var(--muted); display: inline-block; font-size: 0.85rem; margin-top: 1rem; text-decoration: none; }
+    .back:hover { color: var(--accent-2); }
+    .footer { border-top: 1px solid var(--line); color: var(--dim); padding: 2rem 2.5rem; text-align: center; }
+    .footer-links { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: center; margin-bottom: 0.75rem; }
+    .footer a { color: var(--muted); font-size: 0.86rem; text-decoration: none; }
+    .footer a:hover { color: var(--accent-2); }
+    @media (max-width: 680px) {
+      .nav { padding: 0.8rem 1rem; position: relative; }
+      .mobile-page-title { display: inline-block; font-size: 0.85rem; font-weight: 700; margin-right: auto; }
+      .nav-burger { align-items: center; background: transparent; border: 1px solid rgba(255,255,255,0.18); border-radius: 8px; color: inherit; cursor: pointer; display: inline-flex; height: 32px; justify-content: center; padding: 0; width: 32px; }
+      .nav-links { align-items: stretch; background: #15151f; border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,0.45); display: none; flex-direction: column; gap: 0.15rem; min-width: 160px; padding: 0.5rem; position: absolute; right: 1rem; top: calc(100% + 6px); z-index: 30; }
+      .nav-links.open { display: flex; } .nav-links a { padding: 0.6rem 0.7rem; }
+      article { padding: 3rem 1.25rem 4rem; } h1 { font-size: 2.05rem; }
+    }
+  </style>
+</head>
+<body>
+  <!-- INCLUDE header:blog -->
+
+  <article>
+    <p class="post-meta">2026-12-31 &middot; Field guide</p>
+    <h1>One Squid topic, two machines</h1>
+
+    <p>You’re on your phone. The fix is on staging, and you want to know whether signing in still drops you on the home page instead of the invoice you came to see. Your cloud VM has the whole debugging conversation. Your laptop has the browser signed in to the test account.</p>
+
+    <p>Install Squid on both machines and you can open either one from your phone. For a quick browser check, opening the laptop’s Squid works fine. But the VM’s agent just wrote a detailed test plan, and you’ll want the result back in that same conversation.</p>
+
+    <p>With <strong>Remote Squid</strong>, stay in the VM’s Squid and change one letter.</p>
+    <pre><code>#billing@codex Write the regression test plan.
+<span>-- User added the previous reply as context.</span>
+#billing@rcodex Run the tests.</code></pre>
+    <p>Here, <code>r</code> is the prefix I chose for the laptop’s agents. Both replies appear in <code>#billing</code>. Each Codex has its own session, files and login.</p>
+
+    <h2>Send the plan to the browser that can run it</h2>
+    <p>Start on the VM, where Codex already knows what went wrong. Ask for a reply you can hand to someone who hasn’t read the thread.</p>
+    <pre><code>#billing@codex Write a short staging test plan for the invoice redirect fix. Include the URL, starting account state and expected path after sign-in. Use test data only.</code></pre>
+    <p>Suppose the plan says to open <code>/invoices/42</code> as a signed-in test user, then repeat in a signed-out window. Both paths should end on invoice 42.</p>
+    <pre><code><span>-- User added the test plan as context.</span>
+#billing@rcodex Run the tests.</code></pre>
+    <p>The laptop needs to be awake, reachable and set up for browser automation. Pairing alone doesn’t give Codex control of an open browser. The test session can stay on the laptop, and you can leave cookies and credentials out of the prompt.</p>
+    <p>Imagine the laptop reports that the signed-in case lands on <code>/invoices/42</code> and the fresh sign-in lands on <code>/</code>.</p>
+    <pre><code><span>-- User added the laptop’s results as context.</span>
+#billing@codex Where does the login callback lose the return path?</code></pre>
+    <p>You can do the whole investigation from your phone without copying a transcript between apps.</p>
+
+    <h2>Pair the two Squids</h2>
+    <p>For the example above, the laptop accepts requests and the VM sends them. Keep Squid on loopback and use a trusted HTTPS proxy such as Tailscale Serve that forwards WebSockets. The VM must trust the laptop’s certificate. See the <a href="https://github.com/agent-squid/squid#direct-remote-squid-agents">remote setup guide</a> for network details.</p>
+    <p><strong>On the laptop</strong>, open <strong>Agents → Remotes</strong>. Name the key after the connecting machine, choose <strong>Generate API key</strong> and copy it while it’s visible. Only pair machines you trust. The key can run commands and edit files through all current and future local agents.</p>
+    <figure><img src="../images/remote-incoming.png" alt="Accept requests on the laptop with Cloud VM entered as the key name." /><figcaption>The laptop issues a key for the VM. Example values shown.</figcaption></figure>
+    <p><strong>On the VM</strong>, open <strong>Agents → Remotes</strong> and fill in <strong>Send requests</strong>. Enter the laptop’s address, paste the key and set <strong>Alias prefix</strong> to <code>r</code>. Choose <strong>Add host</strong>. If you leave the prefix blank, a host named <code>laptop</code> gives you <code>@laptop_codex</code>.</p>
+    <figure><img src="../images/remote-outgoing.png" alt="Send requests on the VM with host name laptop, alias prefix r and a masked example key." /><figcaption>The prefix goes directly before the agent name. Here, Codex becomes @rcodex.</figcaption></figure>
+
+    <h2>Close the lid during a long test run</h2>
+    <p>Now flip the setup. You’re working on your laptop and want to keep using its Squid as your main chat. Generate a key on the always-on VM and add the VM on the laptop with the prefix <code>vm_</code>.</p>
+    <pre><code>#billing@vm_codex Run the redirect test up to 50 times against staging. Stop at the first failure or after 30 minutes. Include the commit, browser version, run count, failing path and trace location.</code></pre>
+    <p>Wait until the VM has accepted the work. You can keep editing locally or close the lid. The VM keeps running the test. When you reopen the laptop and Squid reconnects, it catches up on missed events or retrieves the saved answer. The trace file stays on the VM.</p>
+
+    <h2>Is it the code or the machine?</h2>
+    <p>That same flaky test gives you another reason to keep both agents in one topic. Ask the laptop to repeat the experiment.</p>
+    <pre><code><span>-- User added the VM’s report as context.</span>
+#billing@codex Compare the commit and browser version with ours. If the revisions match, repeat the same test locally with the same limits. Report any differences.</code></pre>
+    <p>If the revisions differ, you’ve caught a misleading comparison before spending another half hour on it. If only the VM fails, try matching the browser versions next.</p>
+    <p>Pick the Squid where you’ll want to read the answer. Then choose the machine that has what the next step needs.</p>
+
+    <a class="back" href="index.html">&larr; Back to all posts</a>
+  </article>
+
+  <!-- INCLUDE footer:blog -->
+  <script src="../nav-toggle.js"></script>
+</body>
+</html>
