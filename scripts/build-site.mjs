@@ -92,6 +92,7 @@ const TEMPLATED_HTML = [
   { file: "docs/quick-start.html", section: "docs" },
   { file: "docs/basic-usage.html", section: "docs" },
   { file: "docs/comparison.html", section: "docs" },
+  { file: "docs/remote-squid.html", section: "docs" },
   { file: "docs/remote-access.html", section: "docs" },
   { file: "docs/squid-flow.html", section: "docs" },
   { file: "flow-playground.html", section: "playground" },
@@ -123,6 +124,11 @@ const SEO_META = {
   },
   "docs/comparison.html": {
     description: "Where AgentSquid fits next to chat UIs, single-agent CLIs, and IDE agents, and when it's not the right tool.",
+    type: "article",
+    schema: "TechArticle",
+  },
+  "docs/remote-squid.html": {
+    description: "Pair two Squids, route prompts to a remote agent and share selected context across machines.",
     type: "article",
     schema: "TechArticle",
   },

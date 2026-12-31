@@ -90,7 +90,7 @@
     <p>You can do the whole investigation from your phone without copying a transcript between apps.</p>
 
     <h2>Pair the two Squids</h2>
-    <p>For the example above, the laptop accepts requests and the VM sends them. Keep Squid on loopback and use a trusted HTTPS proxy such as Tailscale Serve that forwards WebSockets. The VM must trust the laptop’s certificate. See the <a href="https://github.com/agent-squid/squid#direct-remote-squid-agents">remote setup guide</a> for network details.</p>
+    <p>For the example above, the laptop accepts requests and the VM sends them. Keep Squid on loopback and use a trusted HTTPS proxy such as Tailscale Serve that forwards WebSockets. The VM must trust the laptop’s certificate. See the <a href="../docs/remote-squid.html">Remote Squid setup guide</a> for network details.</p>
     <p><strong>On the laptop</strong>, open <strong>Agents → Remotes</strong>. Name the key after the connecting machine, choose <strong>Generate API key</strong> and copy it while it’s visible. Only pair machines you trust. The key can run commands and edit files through all current and future local agents.</p>
     <figure><img src="../images/remote-incoming.png" alt="Accept requests on the laptop with Cloud VM entered as the key name." /><figcaption>The laptop issues a key for the VM. Example values shown.</figcaption></figure>
     <p><strong>On the VM</strong>, open <strong>Agents → Remotes</strong> and fill in <strong>Send requests</strong>. Enter the laptop’s address, paste the key and set <strong>Alias prefix</strong> to <code>r</code>. Choose <strong>Add host</strong>. If you leave the prefix blank, a host named <code>laptop</code> gives you <code>@laptop_codex</code>.</p>

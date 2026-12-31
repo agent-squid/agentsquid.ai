@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Remote Squid - AgentSquid Docs</title>
+  <meta name="description" content="Pair two Squids, route prompts to a remote agent and share selected context across machines." />
+  <link rel="icon" type="image/png" href="../agent_squid_400.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono&display=swap" />
+  <style>
+    :root {
+      --bg: #0b0b10;
+      --surface: #12121a;
+      --ink: #f1ece4;
+      --muted: #aaa59d;
+      --dim: #706c66;
+      --line: #252534;
+      --accent: #f07040;
+      --accent-2: #77c6b3;
+      --mono: 'JetBrains Mono', 'Courier New', monospace;
+      --font: 'Rubik', system-ui, sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: linear-gradient(180deg, rgba(240, 112, 64, 0.06), transparent 320px), var(--bg);
+      color: var(--ink);
+      font-family: var(--font);
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+
+    a { color: var(--accent-2); }
+
+    .nav {
+      align-items: center;
+      background: rgba(11, 11, 16, 0.9);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      gap: 1rem;
+      justify-content: space-between;
+      padding: 0.9rem 2.5rem;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    .brand {
+      align-items: center;
+      display: flex;
+      gap: 0.65rem;
+      font-weight: 700;
+      text-decoration: none;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+
+    .brand img {
+      background: radial-gradient(circle at 50% 45%, rgba(245, 160, 96, 0.22) 0%, rgba(208, 106, 58, 0.12) 60%, rgba(208, 106, 58, 0.04) 100%);
+      border: 2px solid rgba(240, 112, 64, 0.5);
+      border-radius: 50%;
+      height: 34px;
+      object-fit: cover;
+      transform: scale(1.08);
+      width: 34px;
+    }
+
+    .brand span { color: var(--accent); }
+
+    .nav-links { align-items: center; display: flex; gap: 1rem; }
+    .nav-links a { color: var(--muted); font-size: 0.82rem; font-weight: 600; text-decoration: none; }
+    .nav-links a:hover, .nav-links a.active { color: var(--ink); }
+    .nav-links .install { background: var(--accent); border-radius: 7px; color: #fff; padding: 0.48rem 0.85rem; }
+    .mobile-page-title { display: none; }
+    .nav-burger { display: none; }
+
+    .layout {
+      display: grid;
+      gap: 3rem;
+      grid-template-columns: 220px minmax(0, 1fr);
+      margin: 0 auto;
+      max-width: 1100px;
+      padding: 2.75rem 2.5rem 5rem;
+    }
+
+    .sidebar { align-self: start; position: sticky; top: 5.5rem; }
+    .sidebar-toggle { align-items: center; background: none; border: none; color: var(--dim); cursor: default; display: flex; font-family: var(--mono); font-size: 0.7rem; gap: 0.4rem; justify-content: space-between; letter-spacing: 0.08em; margin-bottom: 0.6rem; padding: 0; text-transform: uppercase; width: 100%; }
+    .sidebar-toggle-icon { display: none; flex: 0 0 auto; transition: transform 0.15s; }
+    .sidebar-links { display: grid; gap: 0.15rem; }
+    .sidebar a { border-radius: 6px; color: var(--muted); font-size: 0.88rem; padding: 0.4rem 0.6rem; text-decoration: none; }
+    .sidebar a:hover { color: var(--ink); }
+    .sidebar a.active { background: var(--surface); color: var(--accent-2); font-weight: 600; }
+    .sidebar .external { color: var(--dim); margin-top: 0.8rem; }
+
+    article { color: var(--ink); max-width: 720px; }
+    article h1 { font-size: 2.4rem; line-height: 1.1; margin-bottom: 1.4rem; }
+    article h2 { font-size: 1.5rem; margin: 2.2rem 0 1rem; }
+    article h3 { font-size: 1.1rem; margin: 1.6rem 0 0.8rem; }
+    article p { color: var(--muted); font-size: 1rem; margin-bottom: 1.1rem; }
+
+    article code {
+      background: #17171f;
+      border-radius: 4px;
+      color: var(--accent-2);
+      font-family: var(--mono);
+      font-size: 0.86em;
+      padding: 0.1rem 0.35rem;
+    }
+
+    article pre {
+      background: #0a0a0f;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      margin: 0 0 1.3rem;
+      overflow-x: auto;
+      padding: 1rem 1.1rem;
+    }
+
+    article pre code {
+      background: none;
+      color: #dfd8ce;
+      display: block;
+      font-size: 0.86rem;
+      line-height: 1.6;
+      padding: 0;
+      white-space: pre;
+    }
+
+    .footer { border-top: 1px solid var(--line); color: var(--dim); padding: 2rem 2.5rem; text-align: center; }
+    .footer-links { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: center; margin-bottom: 0.75rem; }
+    .footer a { color: var(--muted); font-size: 0.86rem; text-decoration: none; }
+    .footer a:hover { color: var(--accent-2); }
+
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: minmax(0, 1fr); }
+      .sidebar { position: static; }
+      .sidebar-toggle { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; margin-bottom: 0; padding: 0.7rem 0.9rem; }
+      .sidebar-toggle-icon { display: inline-flex; }
+      .sidebar-toggle[aria-expanded="true"] .sidebar-toggle-icon { transform: rotate(180deg); }
+      .sidebar-links { display: none; margin-top: 0.4rem; }
+      .sidebar-links.open { display: grid; }
+    }
+
+    @media (max-width: 680px) {
+      .nav { padding: 0.8rem 1rem; position: relative; }
+      .mobile-page-title { display: inline-block; font-size: 0.85rem; font-weight: 700; margin-right: auto; }
+      .nav-burger { align-items: center; background: transparent; border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 8px; color: inherit; cursor: pointer; display: inline-flex; flex: 0 0 auto; height: 32px; justify-content: center; padding: 0; width: 32px; }
+      .nav-links { align-items: stretch; background: #15151f; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); display: none; flex-direction: column; gap: 0.15rem; min-width: 160px; padding: 0.5rem; position: absolute; right: 1rem; top: calc(100% + 6px); z-index: 30; }
+      .nav-links.open { display: flex; }
+      .nav-links a { padding: 0.6rem 0.7rem; }
+      .layout { padding: 2rem 1rem 3rem; }
+      article h1 { font-size: 1.9rem; }
+    }
+  </style>
+</head>
+<body>
+  <!-- INCLUDE header:docs -->
+
+  <div class="layout">
+    <aside class="sidebar">
+      <button class="sidebar-toggle" type="button" aria-expanded="false" aria-controls="sidebar-links">
+        <span>Documentation</span>
+        <svg class="sidebar-toggle-icon" width="10" height="6" viewBox="0 0 10 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M1 1l4 4 4-4"/></svg>
+      </button>
+      <div class="sidebar-links" id="sidebar-links">
+        <a href="index.html">Overview</a>
+        <a href="quick-start.html">Quick Start</a>
+        <a href="basic-usage.html">Basic Usage</a>
+        <a href="squid-flow.html">Squid Flow</a>
+        <a href="remote-access.html">Remote Access</a>
+        <a href="remote-squid.html" class="active">Remote Squid</a>
+        <a href="comparison.html">How It's Different</a>
+        <a class="external" href="https://github.com/agent-squid/squid/tree/main/docs" target="_blank" rel="noopener">Developer docs ↗</a>
+      </div>
+    </aside>
+    <article>
+      <h1>Remote Squid</h1>
+      <p>Open your cloud VM’s Squid on your phone and ask your laptop to run a browser test. Both agents can reply in the same topic. To open just one Squid from your phone, see <a href="remote-access.html">Remote Access</a>.</p>
+
+      <h2>1. Accept requests on the laptop</h2>
+      <p>Start Squid on both machines. Make sure the laptop’s Codex can run the test with its own checkout, browser and login. Keep Squid on loopback and use a trusted HTTPS proxy such as Tailscale Serve. Forward WebSockets and the HTTPS scheme to <code>/ws/peer/v1</code>. The VM must trust the certificate.</p>
+      <p>On the laptop, open <strong>Agents → Remotes → Accept requests</strong>. Name the key after the VM, select <strong>Generate API key</strong> and copy it before leaving the tab. Squid shows it only once.</p>
+      <p><strong>Only give the key to a machine you trust.</strong> It grants access to all current and future local agents. They can run commands, edit files and incur charges. To invalidate the key, select <strong>Revoke</strong> on the laptop.</p>
+
+      <h2>2. Add the laptop to the VM’s Squid</h2>
+      <p>On the VM, open <strong>Agents → Remotes → Send requests</strong>. Enter <code>laptop</code> as the host name, the laptop’s HTTPS hostname and the key. Set <strong>Alias prefix</strong> to <code>r</code> and select <strong>Add host</strong>.</p>
+      <p>The laptop’s Codex now appears as <code>@rcodex</code>. Leaving the prefix blank gives you <code>@laptop_codex</code>. Use <strong>Refresh</strong> after changing agents on the laptop.</p>
+
+      <h2>3. Share a test plan</h2>
+      <pre><code>#billing@codex Write a staging test plan for the invoice redirect.
+-- User added the previous reply as context.
+#billing@rcodex Run the tests.</code></pre>
+      <p>Select the plan in the context cart before sending the second prompt. Both replies appear in <code>#billing</code>. Each host keeps its own session, files and topic memory. Returning to <code>#billing@rcodex</code> resumes the laptop’s session. A different topic starts a separate one.</p>
+
+      <h2>Keep work running when you disconnect</h2>
+      <p>For overnight work, reverse the pairing. Generate the key on the VM and add the VM on the laptop with the prefix <code>vm_</code>.</p>
+      <pre><code>#billing@vm_codex Run the regression suite and summarize failures.</code></pre>
+      <p>Wait for the VM to accept the request before closing the laptop. The VM must stay running. When the laptop reconnects, Squid retrieves missed events or the saved answer. Test artifacts stay on the VM.</p>
+      <p>See <a href="../blog/remote-squid.html">One Squid topic, two machines</a> for setup screenshots and more examples.</p>
+    </article>
+  </div>
+
+  <!-- INCLUDE footer:docs -->
+  <script src="../nav-toggle.js"></script>
+</body>
+</html>
