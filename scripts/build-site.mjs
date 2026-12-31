@@ -82,12 +82,13 @@ const STATIC_FILES = [
   "install.sh",
   "install-test.sh",
 ];
-const STATIC_DIRS = ["blog", "docs", "images"];
+const STATIC_DIRS = ["blog", "docs", "images", "demo"];
 
 // Pages that use the shared {{ INCLUDE header:SECTION }} / {{ INCLUDE footer:SECTION }}
 // markers and need include-expansion before being copied to _site.
 const TEMPLATED_HTML = [
   { file: "index.html", section: "home" },
+  { file: "intro.html", section: "home", preview: true },
   { file: "docs/index.html", section: "docs" },
   { file: "docs/quick-start.html", section: "docs" },
   { file: "docs/basic-usage.html", section: "docs" },
@@ -274,6 +275,7 @@ async function main() {
     await cp(path.join(ROOT, name), path.join(OUT_DIR, name), { recursive: true });
   }
 
+  await buildDemoClient();
   const blogPosts = [];
   for (const { file, section } of templatedHtml) {
     const base = file.includes("/") ? "../" : "";
@@ -301,7 +303,7 @@ async function main() {
     await writeFile(path.join(OUT_DIR, file), injectSeo(file, source), "utf8");
   }
 
-  const publicHtml = uniqueFiles([...templatedHtml.map(({ file }) => file), ...STATIC_HTML]);
+  const publicHtml = uniqueFiles([...templatedHtml.filter(page => !page.preview).map(({ file }) => file), ...STATIC_HTML]);
   await Promise.all([
     writeFile(path.join(OUT_DIR, "blog-posts.json"), JSON.stringify({ posts: blogPosts }), "utf8"),
     writeFile(path.join(OUT_DIR, "robots.txt"), renderRobots(), "utf8"),
@@ -309,6 +311,30 @@ async function main() {
   ]);
 
   console.log(`Built ${templatedHtml.length} templated pages into ${path.relative(ROOT, OUT_DIR)}/`);
+}
+
+// Only ship the two DOM renderers. Booting app.js would register a service
+// worker and open live transports. Both single and multi-agent routes use
+// the broadcast tag path so the demo needs no session or navigation globals.
+async function buildDemoClient() {
+  const [source, license] = await Promise.all([
+    readSquidFile("ui/app.js"), readSquidFile("LICENSE"),
+  ]);
+  const renderers = ["makeBroadcastRouteTag", "makeUserBubble"].map(name => {
+    const start = source.indexOf(`\nfunction ${name}(`);
+    const end = source.indexOf("\n}", start + 1);
+    if (start < 0 || end < 0) throw new Error(`Check Squid demo renderer ${name}`);
+    return source.slice(start + 1, end + 2);
+  });
+  const adapter = `/* ${license} */
+function applyTopicColor() {} // Topic color comes from tour.css.
+function setAgentSlugColor(node, agent) { node.dataset.agent = agent; }
+${renderers.join("\n")}
+export function promptBubble(text, routes) {
+  return makeUserBubble(text, null, null, null, false, 0, "human", routes);
+}
+`;
+  await writeFile(path.join(OUT_DIR, "demo/client.js"), adapter, "utf8");
 }
 
 async function loadSquidPlayground() {
