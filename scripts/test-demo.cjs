@@ -3,7 +3,7 @@ const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 
 async function check(browser, width) {
-  const page = await browser.newPage({ viewport: { width, height: 860 }, reducedMotion: 'reduce' });
+  const page = await browser.newPage({ viewport: { width, height: 860 }, reducedMotion: 'reduce', hasTouch: width < 600 });
   page.setDefaultTimeout(4000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -22,24 +22,56 @@ async function check(browser, width) {
     const count = await page.locator('.steps button').count();
     assert.ok(count > 1);
     for (let i = 1; i < count; i++) {
-      if (await page.locator('.swipe').count()) {
-        const box = await page.locator('.swipe').boundingBox();
-        await page.mouse.move(box.x + 12, box.y + 15);
-        await page.mouse.down();
-        await page.mouse.move(box.x + 95, box.y + 15);
-        await page.mouse.up();
-      } else {
-        await page.click('button.pin,button.send,.next');
+      const desktop = page.frameLocator('.desktop');
+      const phone = page.frameLocator('.phone');
+      const client = name === 'mobile' && (i === 2 || i === 3) ? phone : desktop;
+      const revision = await page.getAttribute('.stage', 'data-revision');
+      await client.locator('body[data-step="' + revision + '"]').waitFor({ state: 'attached' });
+      if (name === 'handoff' && i === 1 && width === 1280) {
+        await page.click('.view-toggle');
+        assert.equal(await desktop.locator('body').evaluate(() => innerWidth), 375);
+        await page.click('.view-toggle');
+        assert.ok(await desktop.locator('body').evaluate(() => innerWidth > 768));
       }
-      assert.equal(await page.textContent('.count'), (i + 1) + '/' + count);
+      async function point(selector) {
+        const iframe = page.locator(client === phone ? '.phone' : '.desktop');
+        await iframe.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        await client.locator(selector).evaluate(el => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const rect = await iframe.boundingBox();
+        const offset = await client.locator(selector).evaluate(el => {
+          const r = el.getBoundingClientRect();
+          return [(r.left + r.width / 2) / innerWidth, (r.top + r.height / 2) / innerHeight];
+        });
+        return { x: rect.x + offset[0] * rect.width, y: rect.y + offset[1] * rect.height };
+      }
+      if (name === 'mobile' && i === 2) {
+        const { x, y } = await point('#input');
+        if (width < 600) {
+          const cdp = await page.context().newCDPSession(page);
+          for (const [type, delta] of [['touchStart', 0], ['touchMove', 70], ['touchEnd', 70]]) {
+            await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x + delta, y }] });
+          }
+        } else {
+          await page.mouse.move(x, y);
+          await page.mouse.down();
+          await page.mouse.move(x + 65, y);
+          await page.mouse.up();
+        }
+      } else if ((name === 'handoff' && i !== 4) || (name === 'parallel' && i === 2) || (name === 'mobile' && i === 3)) {
+        const { x, y } = await point('[data-demo-target]');
+        await page.mouse.click(x, y);
+      } else await page.click('.next');
+      await page.getByText((i + 1) + '/' + count, { exact: true }).waitFor({ state: 'attached' });
       assert.ok(await page.locator('.tour').evaluate(el => el.scrollWidth <= el.clientWidth));
     }
-    const chats = await page.locator('.thread').allTextContents();
-    if (name === 'handoff') assert.match(chats[0], /Codex.*one charge/);
-    if (name === 'parallel') assert.match(chats[0], /@claude,@codex/);
-    if (name === 'mobile') {
-      assert.match(chats[0], /24 checkout tests passed/);
-      assert.equal(chats[0], chats[1]);
+    const expected = { handoff: 'one charge', parallel: 'simultaneous retries', mobile: '24 checkout tests passed' }[name];
+    for (const selector of name === 'mobile' ? ['.desktop', '.phone'] : ['.desktop']) {
+      await page.frameLocator(selector).locator('#messages .msg.assistant').filter({ hasText: expected }).waitFor({ state: 'attached' });
+    }
+    if (width < 600 && name === 'mobile') {
+      await page.click('.view-toggle');
+      assert.ok(await page.isVisible('.desktop'));
+      assert.ok(await page.isHidden('.phone'));
     }
     await page.click('.back');
     await page.click('.restart');

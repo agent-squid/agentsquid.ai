@@ -1,5 +1,5 @@
 import { journeys } from './journeys.js';
-import { promptBubble } from './client.js';
+
 
 const root = document.querySelector('.tour');
 const find = selector => root.querySelector(selector);
@@ -14,89 +14,77 @@ function element(tag, className, text = '') {
   return node;
 }
 
-function route(topic, agents) {
-  return agents.map(agent => ({ topic, agent }));
+const stage = find('.stage');
+let revision = 0;
+const devices = new Map();
+const toggle = element('button', 'view-toggle');
+find('.transport small').before(toggle);
+let phoneView = false;
+toggle.onclick = () => {
+  if (stage.classList.contains('dual')) stage.classList.toggle('inspect-desktop');
+  else phoneView = !phoneView;
+  resize();
+};
+function send(device) {
+  device.contentWindow.postMessage({
+    type: 'squid-frame', revision, frame: journeys[journey][index], phone: device.classList.contains('phone')
+  }, '*');
 }
-
-function device(frame, phone) {
-  const topic = (phone && frame.phoneTopic) || frame.topic || 'checkout';
-  const messages = phone && frame.phone || frame.messages;
-  const draft = (!frame.phone || phone) && frame.draft;
-  const panel = element('div', phone ? 'device phone' : 'device desktop');
-  const bar = element('div', 'bar');
-  bar.append(element('span', '', phone ? 'Phone' : 'Desktop'), element('b', '', '#' + topic));
-  const chat = element('div', 'thread');
-  if (!messages.length) {
-    const idle = element('div', 'idle');
-    const logo = new Image(64, 64);
-    logo.src = 'agent_squid_400.png';
-    logo.alt = '';
-    idle.append(logo, element('strong', '', 'New topic'), element('span', '', 'Claude Code is ready'));
-    chat.append(idle);
-  }
-  for (const message of messages) {
-    if (message.agents) {
-      chat.append(promptBubble(message.text, route(topic, message.agents)));
-      continue;
-    }
-    const answer = element('div', 'answer ' + (message.state || ''));
-    const label = element('b', '', message.agent === 'claude' ? 'Claude Code' : 'Codex');
-    label.dataset.agent = message.agent;
-    answer.append(label, document.createTextNode(message.text));
-    if (frame.pin === message || frame.pins?.includes(message)) {
-      const pin = element(frame.pin === message ? 'button' : 'span', 'pin', frame.pin === message ? '+ Pin' : '✓ Pinned');
-      if (frame.pin === message) pin.onclick = advance;
-      answer.prepend(pin);
-    }
-    chat.append(answer);
-  }
-  const box = element('div', 'compose');
-  if (frame.pins) box.append(element('small', '', frame.pins.length + ' pinned'));
-  if (draft) {
-    box.append(promptBubble(draft.text, route(topic, draft.agents)));
-    if (frame.send) {
-      const send = element('button', 'send', '↑');
-      send.ariaLabel = frame.action;
-      send.onclick = advance;
-      box.append(send);
-    }
-  } else {
-    box.append(element('span', '', '#' + topic + '  ·  Message…'));
-  }
-  if (phone && frame.swipe) {
-    box.classList.add('swipe');
-    box.append(element('span', 'finger'));
-    let start;
-    box.onpointerdown = event => {
-      pause();
-      start = event;
-      box.setPointerCapture(event.pointerId);
-    };
-    box.onpointerup = event => {
-      if (!start) return;
-      const dx = event.clientX - start.clientX;
-      if (dx >= 48 && dx >= Math.abs(event.clientY - start.clientY) * 1.5) advance();
-      start = null;
-    };
-    box.onpointercancel = () => { start = null; };
-  }
-  panel.append(bar, chat, box);
-  return panel;
+function mount(name) {
+  const device = element('iframe', name);
+  device.title = 'Squid ' + name + ' demo';
+  device.sandbox = 'allow-scripts';
+  device.src = 'demo/squid/index.html';
+  devices.set(name, device);
+  stage.append(device);
 }
+window.addEventListener('message', e => {
+  const device = [...devices.values()].find(el => el.contentWindow === e.source);
+  if (!device || !e.data) return;
+  if (e.data.type === 'ready') {
+    device.dataset.ready = 'true';
+    send(device);
+    schedule();
+  } else if (e.data.revision === revision && !device.hidden) {
+    if (e.data.type === 'advance') advance();
+    if (e.data.type === 'pause') pause();
+  }
+});
+function resize() {
+  const narrow = stage.clientWidth < 560;
+  const dual = stage.classList.contains('dual');
+  stage.classList.toggle('compact', narrow);
+  toggle.hidden = dual ? !narrow : narrow;
+  toggle.textContent = dual ? (stage.classList.contains('inspect-desktop') ? 'Phone' : 'Desktop')
+    : (phoneView ? 'Desktop' : 'Phone');
+  for (const [name, device] of devices) {
+    if (device.hidden) continue;
+    const phone = name === 'phone';
+    const both = devices.get('phone')?.hidden === false && !narrow;
+    const w = phone || (!dual && (narrow || phoneView)) ? 375 : 820;
+    const available = stage.clientWidth - 24;
+    const scale = Math.min(1, available * (both ? (phone ? .34 : .64) : 1) / w);
+    device.style.width = w + 'px';
+    device.style.height = (stage.clientHeight - 24) / scale + 'px';
+    device.style.transform = 'scale(' + scale + ')';
+    device.style.left = (both ? (phone ? available * .66 + 12 : 12) : (stage.clientWidth - w * scale) / 2) + 'px';
+  }
+}
+new ResizeObserver(resize).observe(stage);
 
 function schedule() {
   clearTimeout(timer);
   find('.play').textContent = playing ? 'Ⅱ' : '▶';
   find('.play').ariaLabel = playing ? 'Pause' : 'Play';
   root.classList.toggle('paused', !playing);
-  if (playing && !document.hidden) timer = setTimeout(advance, 4600);
+  if (playing && !document.hidden && [...devices.values()].every(d => d.hidden || d.dataset.ready)) timer = setTimeout(advance, 4600);
 }
 function pause() {
   playing = false;
   schedule();
 }
 function advance() {
-  show(journey, index + 1);
+  if (index + 1 < journeys[journey].length) show(journey, index + 1);
 }
 function show(name, step) {
   journey = name;
@@ -104,10 +92,19 @@ function show(name, step) {
   const frames = journeys[name];
   const frame = frames[index];
   const last = index === frames.length - 1;
-  const stage = find('.stage');
-  stage.replaceChildren(device(frame, false));
-  if (frame.phone || frame.synced) stage.append(device(frame, true));
-  for (const thread of stage.querySelectorAll('.thread')) thread.scrollTop = thread.scrollHeight;
+  stage.dataset.revision = ++revision;
+  if (!devices.size) {
+    stage.replaceChildren();
+    mount('desktop');
+  }
+  const dual = !!(frame.phone || frame.synced);
+  if (dual && !devices.has('phone')) mount('phone');
+  if (devices.has('phone')) devices.get('phone').hidden = !dual;
+  stage.classList.remove('inspect-desktop');
+  stage.classList.toggle('dual', dual);
+  stage.classList.toggle('swiping', !!frame.swipe);
+  resize();
+  for (const device of devices.values()) if (!device.hidden && device.dataset.ready) send(device);
   for (const button of root.querySelectorAll('[data-tour]')) {
     button.setAttribute('aria-pressed', button.dataset.tour === name);
   }
@@ -153,5 +150,5 @@ window.addEventListener('hashchange', () => {
   if (Object.hasOwn(journeys, location.hash.slice(1))) openJourney();
 });
 document.addEventListener('visibilitychange', schedule);
-openJourney();
 for (const control of root.querySelectorAll('[hidden]')) control.hidden = false;
+openJourney();

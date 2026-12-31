@@ -313,28 +313,29 @@ async function main() {
   console.log(`Built ${templatedHtml.length} templated pages into ${path.relative(ROOT, OUT_DIR)}/`);
 }
 
-// Only ship the two DOM renderers. Booting app.js would register a service
-// worker and open live transports. Both single and multi-agent routes use
-// the broadcast tag path so the demo needs no session or navigation globals.
+// Package the production chat client intact. Omit optional editors, terminals
+// and chart dependencies. Install the offline transport before any app script.
 async function buildDemoClient() {
-  const [source, license] = await Promise.all([
-    readSquidFile("ui/app.js"), readSquidFile("LICENSE"),
-  ]);
-  const renderers = ["makeBroadcastRouteTag", "makeUserBubble"].map(name => {
-    const start = source.indexOf(`\nfunction ${name}(`);
-    const end = source.indexOf("\n}", start + 1);
-    if (start < 0 || end < 0) throw new Error(`Check Squid demo renderer ${name}`);
-    return source.slice(start + 1, end + 2);
-  });
-  const adapter = `/* ${license} */
-function applyTopicColor() {} // Topic color comes from tour.css.
-function setAgentSlugColor(node, agent) { node.dataset.agent = agent; }
-${renderers.join("\n")}
-export function promptBubble(text, routes) {
-  return makeUserBubble(text, null, null, null, false, 0, "human", routes);
-}
-`;
-  await writeFile(path.join(OUT_DIR, "demo/client.js"), adapter, "utf8");
+  const dir = path.join(OUT_DIR, "demo/squid");
+  await mkdir(path.join(dir, "vendor"), { recursive: true });
+  const files = ["app.js", "desktop.js", "flow-lang.js", "style.css",
+    "vendor/marked.min.js", "vendor/highlight.min.js", "vendor/atom-one-dark.min.css"];
+  await Promise.all(files.map(async file => {
+    await writeFile(path.join(dir, file), await readSquidFile("ui/" + file));
+  }));
+  await cp(path.join(ROOT, "agent_squid_400.png"), path.join(OUT_DIR, "favicon.png"));
+  await writeFile(path.join(dir, "LICENSE"), await readSquidFile("LICENSE"));
+  const html = (await readSquidFile("ui/index.html"))
+    .replace(/<link [^>]*href="(?:\/(?:icons|manifest|vendor\/(?:katex|xterm)))[^>]*>/g, "")
+    .replace(/<script src="(?:https:|\/vendor\/(?:katex|xterm|addon-fit|qrcode))[^>]*><\/script>/g, "")
+    .replaceAll('"/vendor/', '"vendor/')
+    .replaceAll('"/favicon.png"', '"../../agent_squid_400.png"')
+    .replace("<head>", `<head>
+      <meta name="robots" content="noindex">
+      <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; worker-src 'none'; form-action 'none'">
+      <script src="../offline.js"></script>`)
+    .replace("</body>", '<script src="../bridge.js"></script></body>');
+  await writeFile(path.join(dir, "index.html"), html);
 }
 
 async function loadSquidPlayground() {
