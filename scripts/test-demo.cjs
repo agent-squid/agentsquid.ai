@@ -19,6 +19,31 @@ async function check(browser, width) {
   assert.equal(await page.locator('.tour').count(), 0);
   await page.goto('http://demo.test/intro.html#parallel');
   await page.waitForSelector('[data-tour=parallel][aria-pressed=true]');
+  if (width === 1280) {
+    assert.equal((await page.locator('.stage').boundingBox()).height, 680);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.click('[data-tour=handoff]');
+    const input = page.frameLocator('.desktop').locator('#input');
+    await page.frameLocator('.desktop').locator('body[data-step="' + await page.getAttribute('.stage', 'data-revision') + '"]').waitFor({ state: 'attached' });
+    const samples = await input.evaluate(el => new Promise(resolve => {
+      const values = [];
+      setTimeout(() => resolve([]), 3500);
+      function record() {
+        values.push(el.value);
+        if (el.value.endsWith('retry?')) {
+          el.removeEventListener('input', record);
+          resolve(values);
+        }
+      }
+      el.addEventListener('input', record);
+      record();
+    }));
+    assert.ok(samples.length > 2);
+    for (let i = 1; i < samples.length; i++) {
+      assert.equal(samples[i].slice(0, -1), samples[i - 1]);
+    }
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+  }
   if (width === 390) {
     // Keep a paused mobile client open beyond Squid's five-second health timeout.
     const client = page.frameLocator('.desktop');
@@ -39,11 +64,11 @@ async function check(browser, width) {
       await client.locator('body[data-step="' + revision + '"]').waitFor({ state: 'attached' });
       if (name === 'handoff') {
         const messages = client.locator('#messages > .msg');
-        assert.equal(await messages.count(), Math.min(i - 1, 4) + Number(i === 9));
-        const codex = i >= 8;
+        assert.equal(await messages.count(), Math.min(i - 1, 6) + Number(i === 11));
+        const codex = i >= 10;
         const gauge = client.locator(codex ? '#codex-5h-pct' : '#quota-5h-pct');
         await gauge.waitFor({ state: 'visible' });
-        assert.equal(await gauge.textContent(), codex ? '20' : i < 5 ? '95' : '100');
+        assert.equal(await gauge.textContent(), codex ? '20' : i < 3 ? '95' : i < 5 ? '97' : i < 7 ? '99' : '100');
         assert.ok(await client.locator(codex ? '#quota-display' : '#codex-quota-display').isHidden());
       } else {
         assert.equal(await client.locator('#quota-display:visible, #codex-quota-display:visible').count(), 0);
@@ -78,7 +103,7 @@ async function check(browser, width) {
           await page.mouse.move(x + 65, y);
           await page.mouse.up();
         }
-      } else if ((name === 'handoff' && [1, 5, 6, 8].includes(i)) || (name === 'parallel' && i === 2) || (name === 'mobile' && i === 3)) {
+      } else if ((name === 'handoff' && [1, 3, 5, 7, 8, 10].includes(i)) || (name === 'parallel' && i === 2) || (name === 'mobile' && i === 3)) {
         const { x, y } = await point('[data-demo-target]');
         await page.mouse.click(x, y);
       } else await page.click('.next');

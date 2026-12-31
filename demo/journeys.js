@@ -1,12 +1,16 @@
 // Immutable frames let visitors seek or replay without re-running earlier actions.
 const prompt = (text, ...agents) => ({ text, agents });
 const reply = (agent, text, state) => ({ agent, text, state });
-const question = prompt('Why did checkout charge twice?', 'claude');
-const finding = reply('claude', 'A timeout retries the payment with a new ID.');
-const fix = reply('claude', 'Fixed the retry to reuse the original ID. Tests still needed.');
+const question = prompt('Order #4821 was charged twice after a timeout. Can you trace the retry?', 'claude');
+const finding = reply('claude', 'The first charge succeeded, but the response timed out. checkout.ts creates a new idempotency key on each retry, so the processor accepts both charges.');
+const patch = prompt('Reuse the same key for retries of a payment attempt.', 'claude');
+const fix = reply('claude', 'Moved key creation outside the retry loop in checkout.ts. A new payment attempt still gets its own key.');
+const requestTest = prompt('Add a regression test for a timeout after the first charge succeeds.', 'claude');
 const limit = reply('claude', 'Usage limit reached', 'limit');
-const history = [question, finding, fix, limit];
-const tests = prompt('Add a regression test for that retry.', 'codex');
+const diagnosis = [question, finding];
+const patched = [...diagnosis, patch, fix];
+const history = [...patched, requestTest, limit];
+const tests = prompt('Test the timeout fix. Verify that retrying only charges the customer once.', 'codex');
 const review = prompt('Review the retry fix before release.', 'claude', 'codex');
 const pending = agent => reply(agent, 'Reviewing changes…', 'busy');
 const verdict = reply('claude', 'The ID now survives a timeout. Safe to retry.');
@@ -17,19 +21,21 @@ const follow = prompt('Run the checkout tests again.', 'codex');
 
 export const journeys = {
   handoff: [
-    { hint: 'Send a prompt to create #checkout with Claude.', action: 'Send', send: true, draft: question, messages: [] },
-    { hint: 'Claude is tracing the duplicate charge.', action: 'See diagnosis', messages: [question] },
-    { hint: 'The retry uses a new payment ID.', action: 'See fix', messages: [question, finding] },
-    { hint: 'Claude fixed the retry. The fix still needs a test.', action: 'Continue', messages: [question, finding, fix] },
+    { hint: 'Ask Claude to investigate a duplicate charge in #checkout.', action: 'Send', send: true, draft: question, messages: [] },
+    { hint: 'Claude is tracing the payment retry.', action: 'See diagnosis', messages: [question] },
+    { hint: 'Ask Claude to keep the same key across retries.', action: 'Send', send: true, draft: patch, messages: diagnosis },
+    { hint: 'Claude is updating the retry loop.', action: 'See fix', messages: [...diagnosis, patch] },
+    { hint: 'Ask for a test that reproduces the timeout.', action: 'Send', send: true, draft: requestTest, messages: patched },
+    { hint: 'The test request is in. Claude is nearly out of quota.', action: 'See response', messages: [...patched, requestTest] },
     { hint: 'Claude hit its limit. Pin the diagnosis for Codex.', action: 'Pin diagnosis', messages: history, pin: finding },
     { hint: 'Include the fix too, so Codex knows what changed.', action: 'Pin fix', messages: history, pins: [finding], pin: fix },
     { hint: 'Keep the topic and switch to Codex.', action: 'Switch to Codex', messages: history, pins: [finding, fix] },
     { hint: 'Send both pinned replies with the next prompt.', action: 'Send', send: true, messages: history, pins: [finding, fix], draft: tests },
     { hint: 'Codex is testing the retry with the pinned context.', action: 'See result', messages: [...history, tests] },
-    { hint: 'Codex used the two replies to finish the job.', messages: [...history, tests, reply('codex', 'Test passed. Two attempts, one charge.')] }
+    { hint: 'Codex used the two replies to finish the job.', messages: [...history, tests, reply('codex', 'Added a test that drops the first response after payment succeeds. It passed. Two requests, one charge.')] }
   ].map(frame => ({
     ...frame,
-    usage: { claude: frame.messages.includes(limit) ? 100 : 95, codex: 20 }
+    usage: { claude: frame.messages.includes(limit) ? 100 : frame.messages.includes(fix) ? 99 : frame.messages.includes(finding) ? 97 : 95, codex: 20 }
   })),
   parallel: [
     { hint: 'Add Codex to get a second review of the same fix.', action: 'Add Codex', draft: prompt(review.text, 'claude'), messages: [fix] },

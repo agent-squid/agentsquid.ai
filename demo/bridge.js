@@ -5,6 +5,21 @@
   function notify(type) {
     parent.postMessage({ type, revision }, '*');
   }
+  let typingTimer;
+  function showDraft(text) {
+    clearTimeout(typingTimer);
+    const animate = text && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let length = animate ? 1 : text.length;
+    function type() {
+      input.value = text.slice(0, length);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      if (length < text.length) {
+        length++;
+        typingTimer = setTimeout(type, 30);
+      }
+    }
+    type();
+  }
   function draw() {
     const rows = phone && frame.phone || frame.messages;
     const topic = (phone && frame.phoneTopic) || frame.topic || 'checkout';
@@ -20,8 +35,7 @@
       route: '#' + name + '@codex', prompt: 'Run tests', time: Date.now() - i * 1000
     }));
     setTopicChip(topic, agents[0], false, 0, agents.length > 1 ? { broadcastAgents: routes(agents) } : {});
-    input.value = draft?.text || '';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
+    showDraft(draft?.text || '');
     messages.replaceChildren();
     if (!rows.length) messages.append(bootBanner);
     setPinnedItems((frame.pins || []).map(row => ({
