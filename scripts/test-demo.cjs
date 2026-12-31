@@ -37,6 +37,15 @@ async function check(browser, width) {
       const client = name === 'mobile' && (i === 2 || i === 3) ? phone : desktop;
       const revision = await page.getAttribute('.stage', 'data-revision');
       await client.locator('body[data-step="' + revision + '"]').waitFor({ state: 'attached' });
+      const usage = client.locator('#demo-usage');
+      assert.equal(await usage.isVisible(), name === 'handoff');
+      if (name === 'handoff') {
+        const messages = client.locator('#messages > .msg');
+        assert.equal(await messages.count(), Math.min(i - 1, 4) + Number(i === 9));
+        const claude = i < 5 ? 'Claude 95%' : 'Claude 100%';
+        assert.deepEqual(await usage.locator('div').allTextContents(), [claude, 'Codex 20%']);
+        assert.equal(await usage.locator('[aria-current]').textContent(), i < 8 ? claude : 'Codex 20%');
+      }
       if (name === 'handoff' && i === 1 && width === 1280) {
         await page.click('.view-toggle');
         assert.equal(await desktop.locator('body').evaluate(() => innerWidth), 375);
@@ -67,7 +76,7 @@ async function check(browser, width) {
           await page.mouse.move(x + 65, y);
           await page.mouse.up();
         }
-      } else if ((name === 'handoff' && i !== 4) || (name === 'parallel' && i === 2) || (name === 'mobile' && i === 3)) {
+      } else if ((name === 'handoff' && [1, 5, 6, 8].includes(i)) || (name === 'parallel' && i === 2) || (name === 'mobile' && i === 3)) {
         const { x, y } = await point('[data-demo-target]');
         await page.mouse.click(x, y);
       } else await page.click('.next');

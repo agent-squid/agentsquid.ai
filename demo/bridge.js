@@ -5,11 +5,31 @@
   function notify(type) {
     parent.postMessage({ type, revision }, '*');
   }
+  const usage = document.createElement('div');
+  usage.id = 'demo-usage';
+  usage.setAttribute('role', 'group');
+  usage.setAttribute('aria-label', 'Simulated usage');
+  messages.before(usage);
+  function drawUsage(active) {
+    usage.hidden = !frame.usage;
+    if (!frame.usage) return;
+    usage.replaceChildren();
+    for (const [agent, percent] of Object.entries(frame.usage)) {
+      const gauge = document.createElement('div');
+      const name = agent === 'claude' ? 'Claude' : 'Codex';
+      gauge.textContent = name + ' ' + percent + '%';
+      if (agent === active) gauge.setAttribute('aria-current', 'true');
+      gauge.style.setProperty('--fill', percent + '%');
+      gauge.style.setProperty('--tone', percent === 100 ? '#ff807b' : percent >= 90 ? '#ffc36b' : '#77c6b3');
+      usage.append(gauge);
+    }
+  }
   function draw() {
     const rows = phone && frame.phone || frame.messages;
     const topic = (phone && frame.phoneTopic) || frame.topic || 'checkout';
     const draft = (!frame.phone || phone) && frame.draft;
-    const agents = draft?.agents || [rows.at(-1)?.agent || 'codex'];
+    const agents = draft?.agents || rows.at(-1)?.agents || [rows.at(-1)?.agent || 'codex'];
+    drawUsage(agents[0]);
     const routes = list => list.map(agent => ({ topic, agent }));
     routeTraversal = null;
     serverRouteEntries = ['release', 'checkout'].map((name, i) => ({
@@ -51,6 +71,14 @@
   }
   const style = document.createElement('style');
   style.textContent = '[data-demo-target]{opacity:1!important;outline:2px solid #77c6b3;outline-offset:2px}';
+  style.textContent += `
+    #demo-usage:not([hidden]) {display:flex; flex:none; gap:12px; padding:6px 12px; background:#171c21}
+    #demo-usage > div {flex:1; padding:4px 8px; border:1px solid transparent; border-radius:6px;
+      color:var(--tone); font:600 13px/1.3 system-ui; font-variant-numeric:tabular-nums}
+    #demo-usage [aria-current] {border-color:var(--tone); background:#ffffff0d}
+    #demo-usage > div::after {content:''; display:block; height:4px; margin-top:4px; border-radius:2px;
+      background:linear-gradient(to right,var(--tone) var(--fill),#424b54 var(--fill))}
+  `;
   document.head.append(style);
   window.addEventListener('message', event => {
     if (event.source !== parent || event.origin !== location.origin || event.data?.type !== 'squid-frame') return;

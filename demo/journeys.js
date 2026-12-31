@@ -18,12 +18,19 @@ const follow = prompt('Run the checkout tests again.', 'codex');
 export const journeys = {
   handoff: [
     { hint: 'Send a prompt to create #checkout with Claude.', action: 'Send', send: true, draft: question, messages: [] },
+    { hint: 'Claude is tracing the duplicate charge.', action: 'See diagnosis', messages: [question] },
+    { hint: 'The retry uses a new payment ID.', action: 'See fix', messages: [question, finding] },
+    { hint: 'Claude fixed the retry. The fix still needs a test.', action: 'Continue', messages: [question, finding, fix] },
     { hint: 'Claude hit its limit. Pin the diagnosis for Codex.', action: 'Pin diagnosis', messages: history, pin: finding },
     { hint: 'Include the fix too, so Codex knows what changed.', action: 'Pin fix', messages: history, pins: [finding], pin: fix },
     { hint: 'Keep the topic and switch to Codex.', action: 'Switch to Codex', messages: history, pins: [finding, fix] },
     { hint: 'Send both pinned replies with the next prompt.', action: 'Send', send: true, messages: history, pins: [finding, fix], draft: tests },
+    { hint: 'Codex is testing the retry with the pinned context.', action: 'See result', messages: [...history, tests] },
     { hint: 'Codex used the two replies to finish the job.', messages: [...history, tests, reply('codex', 'Test passed. Two attempts, one charge.')] }
-  ],
+  ].map(frame => ({
+    ...frame,
+    usage: { claude: frame.messages.includes(limit) ? 100 : 95, codex: 20 }
+  })),
   parallel: [
     { hint: 'Add Codex to get a second review of the same fix.', action: 'Add Codex', draft: prompt(review.text, 'claude'), messages: [fix] },
     { hint: 'One send starts both reviews.', action: 'Send to both', send: true, draft: review, messages: [fix] },
