@@ -14,12 +14,25 @@
   const agents = ['claude', 'codex'].map(name => ({
     name, harness: name, backend: name, provider: name === 'claude' ? 'anthropic' : 'openai'
   }));
-  const health = { ok: true, status: 'ok', backends: {}, providers: {}, harnesses: agents.map(({ name }) => ({ id: name, label: name, installed: true })) };
+  const providers = Object.fromEntries(agents.map(({ provider }) =>
+    [provider, { gauge_authed: true }]));
+  const health = { ok: true, status: 'ok', backends: {}, providers, harnesses: agents.map(({ name }) => ({ id: name, label: name, installed: true })) };
   const fixtures = {
     '/health': health, '/config/agents': agents, '/queue': [], '/processes': [],
     '/topics': ['checkout', 'release'], '/history': { items: [], has_more: false },
     '/history/prompts': { prompts: [], routes: [] }
   };
+  // Supply offline readings through the same endpoints as the Squid client.
+  window.setDemoUsage = usage => {
+    for (const { provider, name } of agents) {
+      const percent = usage?.[name];
+      providers[provider].gauge = { type: percent == null ? 'none' : name };
+      fixtures['/quota/provider/' + provider] = percent == null ? { status: 'none' }
+        : { status: 'ok', raw: percent, used_percent: percent };
+    }
+    return providers;
+  };
+  window.setDemoUsage();
   window.fetch = async request => {
     const { pathname } = new URL(request.url || request, location.href);
     return Response.json(fixtures[pathname] ?? {});
