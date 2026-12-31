@@ -19,6 +19,14 @@ async function check(browser, width) {
   assert.equal(await page.locator('.tour').count(), 0);
   await page.goto('http://demo.test/intro.html#parallel');
   await page.waitForSelector('[data-tour=parallel][aria-pressed=true]');
+  if (width === 390) {
+    // Keep a paused mobile client open beyond Squid's five-second health timeout.
+    const client = page.frameLocator('.desktop');
+    await client.locator('body[data-step]').waitFor({ state: 'attached' });
+    await page.waitForTimeout(6500);
+    const banner = client.locator('#connection-banner');
+    assert.equal(await banner.isVisible(), false, await banner.innerText());
+  }
   for (const name of ['handoff', 'parallel', 'mobile']) {
     await page.click('[data-tour=' + name + ']');
     const count = await page.locator('.steps button').count();

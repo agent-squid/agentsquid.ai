@@ -25,12 +25,17 @@
     return Response.json(fixtures[pathname] ?? {});
   };
   window.WebSocket = class extends EventTarget {
+    // Squid compares socket?.readyState with CONNECTING before opening a socket.
+    static CONNECTING = 0;
     static OPEN = 1;
-    readyState = 0;
+    static CLOSING = 2;
+    static CLOSED = 3;
+    readyState = WebSocket.CONNECTING;
     constructor() {
       super();
       queueMicrotask(() => {
-        this.readyState = 1;
+        if (this.readyState !== WebSocket.CONNECTING) return;
+        this.readyState = WebSocket.OPEN;
         this.onopen?.();
         this.emit('hello', { heartbeat_seconds: 3600 });
       });
@@ -44,6 +49,6 @@
       else if (frame.request_id) this.emit('command.result',
         frame.type === 'health.check' ? health : { ok: true, items: [] }, frame.request_id);
     }
-    close() { this.readyState = 3; }
+    close() { this.readyState = WebSocket.CLOSED; }
   };
 })();
