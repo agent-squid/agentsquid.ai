@@ -20,12 +20,40 @@
     }
     type();
   }
+  function switchAgent(topic, draft) {
+    expandTopicChip();
+    typingTimer = setTimeout(() => {
+      semanticRouteBackspace();
+      let suffix = draft.agents[0].slice(0, 2);
+      function typeAgent() {
+        if (suffix) {
+          input.value += suffix[0];
+          suffix = suffix.slice(1);
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          typingTimer = setTimeout(typeAgent, 240);
+          return;
+        }
+        typingTimer = setTimeout(() => {
+          const index = acItems.findIndex(item => item.insert === '#' + topic + '@' + draft.agents[0]);
+          if (index >= 0) _acSelect(index);
+          else setTopicChip(topic, draft.agents[0]);
+          hideAutocomplete();
+          typingTimer = setTimeout(() => showDraft(draft.text), 150);
+        }, 850);
+      }
+      typingTimer = setTimeout(typeAgent, 400);
+    }, 450);
+  }
   function draw() {
+    hideAutocomplete();
     const rows = phone && frame.phone || frame.messages;
     const topic = (phone && frame.phoneTopic) || frame.topic || 'checkout';
     const draft = (!frame.phone || phone) && frame.draft;
     const agents = draft?.agents || rows.at(-1)?.agents || [rows.at(-1)?.agent || 'codex'];
     _providerMetadata = window.setDemoUsage(frame.usage);
+    for (const info of Object.values(_providerMetadata)) {
+      if (info.gauge.type !== 'none') info.color = AGENT_THEME_COLORS[info.gauge.type];
+    }
     if (frame.usage) {
       for (const provider of Object.keys(_providerMetadata)) void fetchQuotaForBackend(provider);
     }
@@ -34,8 +62,10 @@
     serverRouteEntries = ['release', 'checkout'].map((name, i) => ({
       route: '#' + name + '@codex', prompt: 'Run tests', time: Date.now() - i * 1000
     }));
-    setTopicChip(topic, agents[0], false, 0, agents.length > 1 ? { broadcastAgents: routes(agents) } : {});
-    showDraft(draft?.text || '');
+    const switching = frame.switchFrom && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setTopicChip(topic, switching ? frame.switchFrom : agents[0], false, 0, agents.length > 1 ? { broadcastAgents: routes(agents) } : {});
+    showDraft(switching ? '' : draft?.text || '');
+    if (switching) switchAgent(topic, draft);
     messages.replaceChildren();
     if (!rows.length) messages.append(bootBanner);
     setPinnedItems((frame.pins || []).map(row => ({
@@ -51,7 +81,11 @@
       }
       const item = { id: i + 1, topic, agent: row.agent, backend: row.agent, prompt,
         content: row.text, status: row.state === 'limit' ? 'error' : 'done' };
-      if (row.state === 'busy') messages.append(makeWipBubble(item));
+      if (row.state === 'busy') {
+        const bubble = makeWipBubble(item);
+        bubble.querySelector('.thinking-live').textContent = row.text;
+        messages.append(bubble);
+      }
       else appendHistoryItem(item, messages);
     });
     updatePinCount();

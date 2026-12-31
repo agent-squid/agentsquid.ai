@@ -19,6 +19,7 @@
   const health = { ok: true, status: 'ok', backends: {}, providers, harnesses: agents.map(({ name }) => ({ id: name, label: name, installed: true })) };
   const fixtures = {
     '/health': health, '/config/agents': agents, '/queue': [], '/processes': [],
+    '/topics/checkout/agents/history': [{ agent: 'claude' }],
     '/topics': ['checkout', 'release'], '/history': { items: [], has_more: false },
     '/history/prompts': { prompts: [], routes: [] }
   };
@@ -28,7 +29,8 @@
       const percent = usage?.[name];
       providers[provider].gauge = { type: percent == null ? 'none' : name };
       fixtures['/quota/provider/' + provider] = percent == null ? { status: 'none' }
-        : { status: 'ok', raw: percent, used_percent: percent };
+        : { status: 'ok', raw: percent, used_percent: percent,
+            seven_day: { used_percent: name === 'claude' ? 82 : 34 } };
     }
     return providers;
   };

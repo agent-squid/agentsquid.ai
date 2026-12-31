@@ -47,6 +47,17 @@ async function check(browser, width) {
     await desktop.locator('.msg-thinking').waitFor();
     await desktop.locator('.msg-thinking').waitFor({ state: 'detached', timeout: 3000 });
     await desktop.locator('.msg.assistant').filter({ hasText: 'idempotency key' }).waitFor();
+    await page.locator('.steps button').nth(9).click();
+    await desktop.locator('#autocomplete').filter({ hasText: 'codex' }).waitFor();
+    await input.evaluate(el => new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(Error(el.value)), 3000);
+      el.addEventListener('input', () => {
+        if (el.value === '#checkout@co') { clearTimeout(timeout); resolve(); }
+      });
+    }));
+    await desktop.locator('#codex-5h-pct').waitFor();
+    await desktop.locator('#topic-chip').filter({ hasText: 'codex' }).waitFor();
+    await desktop.locator('#autocomplete').waitFor({ state: 'hidden' });
     await page.emulateMedia({ reducedMotion: 'reduce' });
   }
   if (width === 390) {
@@ -73,6 +84,7 @@ async function check(browser, width) {
         assert.equal(await messages.count(), Math.min(i - 1, 6) + Number(i === 11) + Number(working));
         assert.equal(await client.locator('.msg-thinking').count(), Number(working));
         if (working) {
+          assert.match(await messages.last().locator('.thinking-live').textContent(), /…$/);
           for (const control of ['.thinking-kill-btn', '.thinking-edit-btn']) {
             assert.ok(await messages.last().locator(control).isVisible(), control);
           }
@@ -80,6 +92,11 @@ async function check(browser, width) {
         const codex = i >= 10;
         const gauge = client.locator(codex ? '#codex-5h-pct' : '#quota-5h-pct');
         await gauge.waitFor({ state: 'visible' });
+        const prefix = codex ? '#codex' : '#quota';
+        assert.equal(await client.locator(prefix + '-7d-label').textContent(), codex ? '34' : '82');
+        for (const arc of ['-pie-arc', '-7d-arc']) {
+          assert.equal(await client.locator(prefix + arc).getAttribute('stroke'), codex ? '#7070a0' : '#AE5332');
+        }
         assert.equal(await gauge.textContent(), codex ? '20' : i < 3 ? '95' : i < 5 ? '97' : i < 7 ? '99' : '100');
         assert.ok(await client.locator(codex ? '#quota-display' : '#codex-quota-display').isHidden());
       } else {

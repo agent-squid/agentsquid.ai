@@ -12,7 +12,7 @@ const patched = [...diagnosis, patch, fix];
 const history = [...patched, requestTest, limit];
 const tests = prompt('Test the timeout fix. Verify that retrying only charges the customer once.', 'codex');
 const review = prompt('Review the retry fix before release.', 'claude', 'codex');
-const pending = agent => reply(agent, '', 'busy');
+const pending = (agent, text = 'Reviewing the retry fix…') => reply(agent, text, 'busy');
 const verdict = reply('claude', 'The ID now survives a timeout. Safe to retry.');
 const started = [review, pending('claude'), pending('codex')];
 const reviewed = [review, verdict, reply('codex', 'One edge case left. Test two simultaneous retries.')];
@@ -22,16 +22,16 @@ const follow = prompt('Run the checkout tests again.', 'codex');
 export const journeys = {
   handoff: [
     { hint: 'Ask Claude to investigate a duplicate charge in #checkout.', action: 'Send', send: true, draft: question, messages: [] },
-    { hint: 'Claude is tracing the payment retry.', action: 'See diagnosis', duration: 1600, messages: [question, pending('claude')] },
+    { hint: 'Claude is tracing the payment retry.', action: 'See diagnosis', duration: 1600, messages: [question, pending('claude', 'Tracing the payment retry…')] },
     { hint: 'Ask Claude to keep the same key across retries.', action: 'Send', send: true, draft: patch, messages: diagnosis },
-    { hint: 'Claude is updating the retry loop.', action: 'See fix', duration: 1600, messages: [...diagnosis, patch, pending('claude')] },
+    { hint: 'Claude is updating the retry loop.', action: 'See fix', duration: 1600, messages: [...diagnosis, patch, pending('claude', 'Moving key creation outside the retry loop…')] },
     { hint: 'Ask for a test that reproduces the timeout.', action: 'Send', send: true, draft: requestTest, messages: patched },
-    { hint: 'The test request is in. Claude is nearly out of quota.', action: 'See response', duration: 1600, messages: [...patched, requestTest, pending('claude')] },
+    { hint: 'The test request is in. Claude is nearly out of quota.', action: 'See response', duration: 1600, messages: [...patched, requestTest, pending('claude', 'Checking the existing timeout tests…')] },
     { hint: 'Claude hit its limit. Pin the diagnosis for Codex.', action: 'Pin diagnosis', messages: history, pin: finding },
     { hint: 'Include the fix too, so Codex knows what changed.', action: 'Pin fix', messages: history, pins: [finding], pin: fix },
     { hint: 'Keep the topic and switch to Codex.', action: 'Switch to Codex', messages: history, pins: [finding, fix] },
-    { hint: 'Send both pinned replies with the next prompt.', action: 'Send', send: true, messages: history, pins: [finding, fix], draft: tests },
-    { hint: 'Codex is testing the retry with the pinned context.', action: 'See result', duration: 1600, messages: [...history, tests, pending('codex')] },
+    { hint: 'Send both pinned replies with the next prompt.', action: 'Send', send: true, messages: history, pins: [finding, fix], switchFrom: 'claude', duration: 6400, draft: tests },
+    { hint: 'Codex is testing the retry with the pinned context.', action: 'See result', duration: 1600, messages: [...history, tests, pending('codex', 'Running the timeout regression test…')] },
     { hint: 'Codex used the two replies to finish the job.', messages: [...history, tests, reply('codex', 'Added a test that drops the first response after payment succeeds. It passed. Two requests, one charge.')] }
   ].map(frame => ({
     ...frame,
