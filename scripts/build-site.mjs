@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -276,11 +277,13 @@ async function main() {
   }
 
   await buildDemoClient();
+  const demoDir = await versionDemo();
   const blogPosts = [];
   for (const { file, section } of templatedHtml) {
     const base = file.includes("/") ? "../" : "";
     const source = await readFile(path.join(ROOT, file), "utf8");
-    const rendered = source.replace(INCLUDE_RE, (match, kind, includeSection) => {
+    const template = file === "intro.html" ? source.replaceAll('"demo/', `"${demoDir}/`) : source;
+    const rendered = template.replace(INCLUDE_RE, (match, kind, includeSection) => {
       if (!NAV_LINKS[includeSection]) {
         throw new Error(`${file}: unknown section "${includeSection}" in "${match}"`);
       }
@@ -311,6 +314,29 @@ async function main() {
   ]);
 
   console.log(`Built ${templatedHtml.length} templated pages into ${path.relative(ROOT, OUT_DIR)}/`);
+}
+
+// Version the complete generated tree, including upstream client changes.
+// Keep /demo/ available for previously cached copies of intro.html.
+async function versionDemo() {
+  const root = path.join(OUT_DIR, "demo");
+  const hash = createHash("sha256");
+  async function visit(dir) {
+    const entries = await readdir(dir, { withFileTypes: true });
+    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name, "en"))) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        await visit(file);
+      } else {
+        const data = await readFile(file);
+        hash.update(JSON.stringify([path.relative(root, file), data.length])).update(data);
+      }
+    }
+  }
+  await visit(root);
+  const name = `demo-${hash.digest("hex").slice(0, 16)}`;
+  await cp(root, path.join(OUT_DIR, name), { recursive: true });
+  return name;
 }
 
 // Package the production chat client intact. Omit optional editors, terminals

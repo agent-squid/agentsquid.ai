@@ -34,7 +34,7 @@ function mount(name) {
   const device = element('iframe', name);
   device.title = 'Squid ' + name + ' demo';
   device.sandbox = 'allow-scripts';
-  device.src = 'demo/squid/index.html';
+  device.src = new URL('./squid/index.html', import.meta.url).href;
   devices.set(name, device);
   stage.append(device);
 }

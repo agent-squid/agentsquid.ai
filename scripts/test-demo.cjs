@@ -6,10 +6,12 @@ async function check(browser, width) {
   const page = await browser.newPage({ viewport: { width, height: 860 }, reducedMotion: 'reduce', hasTouch: width < 600 });
   page.setDefaultTimeout(4000);
   const errors = [];
+  const demoPaths = new Set();
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
     if (url.host !== 'demo.test') return route.abort();
+    if (url.pathname.startsWith('/demo')) demoPaths.add(url.pathname);
     return route.fulfill({ path: '_site' + (url.pathname === '/' ? '/index.html' : url.pathname) });
   });
   await page.goto('http://demo.test/');
@@ -77,6 +79,12 @@ async function check(browser, width) {
     await page.click('.restart');
     await page.click('.play');
     assert.equal(await page.textContent('.count'), '1/' + count);
+  }
+  const prefix = new URL(await page.locator('script[type=module][src$="/player.js"]').evaluate(el => el.src)).pathname.split('/')[1];
+  assert.match(prefix, /^demo-[a-f0-9]{16}$/);
+  for (const pathname of demoPaths) assert.ok(pathname.startsWith('/' + prefix + '/'), pathname);
+  for (const asset of ['player.js', 'tour.css', 'journeys.js', 'bridge.js', 'offline.js', 'squid/index.html', 'squid/app.js', 'squid/style.css']) {
+    assert.ok(demoPaths.has('/' + prefix + '/' + asset), asset);
   }
   assert.deepEqual(errors, []);
   await page.close();
