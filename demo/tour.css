@@ -41,7 +41,7 @@
   .tour {grid-template-columns:100%;gap:16px;padding:28px 0}
   .tour h1 {max-width:none}
   .intro>p:not(.eyebrow) {max-width:none;margin:10px 0}
-  .journeys {grid-template-columns:repeat(3,1fr);margin:16px 0 0}
+  .journeys {grid-template-columns:repeat(4,1fr);margin:16px 0 0}
   .journeys button {text-align:center;font-size:14px;padding:12px 4px}
   .journeys button:before {display:none}
 }
@@ -52,7 +52,8 @@
   .count {display:none}
   .tour .next {max-width:100px;padding:9px}
   .transport {gap:4px;padding:6px}
-  .journeys button {font-size:12px}
+  .journeys {grid-template-columns:repeat(2,1fr)}
+  .journeys button {font-size:13px}
 }
 @media(prefers-reduced-motion:reduce){.swiping:after {animation:none}}
 .tour [hidden] {display:none}

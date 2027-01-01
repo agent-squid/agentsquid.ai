@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Explore Squid · Offline demo</title>
+  <style>
+    body { margin:0; background:#101015; color:#ddd; font:14px system-ui; height:100dvh; display:flex; flex-direction:column }
+    header { padding:8px 14px; display:flex; gap:1em; flex-wrap:wrap }
+    a { color:#ff9055 }
+    iframe { flex:1; border:0; width:100%; min-height:0 }
+  </style>
+</head>
+<body>
+  <header>Offline sample data · No live agents <a href="intro.html">Guided tours</a></header>
+  <iframe title="Squid offline client" sandbox="allow-scripts"></iframe>
+  <script type="module">
+    import { loadClient } from "./demo/client.js";
+    loadClient(document.querySelector('iframe'), true);
+  </script>
+</body>
+</html>

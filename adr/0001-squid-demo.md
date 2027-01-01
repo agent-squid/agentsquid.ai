@@ -36,6 +36,6 @@ The shared snapshot simulates synchronization. It does not establish a device co
 
 The client download is larger and each iframe runs its own app. Changes to upstream HTML, startup requests or internal functions can break the preview even when the website source is unchanged. A successful static build alone cannot detect those failures.
 
-Follow the [README browser check](../README.md#homepage-demo) after changes to the client or demo. [The test](../scripts/test-demo.cjs) exercises the three journeys at desktop and mobile widths, including touch navigation and the final reply on both screens. The Pages workflow does not currently run this check.
+Follow the [README browser check](../README.md#homepage-demo) after changes to the client or demo. [The test](../scripts/test-demo.cjs) exercises all four journeys at desktop and mobile widths, including touch navigation and the final reply on both screens. The Pages workflow does not currently run this check.
 
 If upstream changes repeatedly break the bridge, consider a small supported adapter in Squid. If a release needs reproducible client assets, build against a specific Squid commit.

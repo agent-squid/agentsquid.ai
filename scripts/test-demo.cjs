@@ -14,6 +14,47 @@ async function check(browser, width) {
     if (url.pathname.startsWith('/demo')) demoPaths.add(url.pathname);
     return route.fulfill({ path: '_site' + (url.pathname === '/' ? '/index.html' : url.pathname) });
   });
+  await page.goto('http://demo.test/campaign.html');
+  const campaign = page.frameLocator('.desktop');
+  await campaign.locator('body[data-step]').waitFor({ state: 'attached' });
+  await campaign.locator('#input').evaluate(() => reconcileRenderedHistory());
+  assert.equal(await campaign.locator('.assistant.history-item').count(), 2);
+  assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+  const compact = width <= 620;
+  assert.equal(await page.locator('.choices button:visible').count(), compact ? 0 : 3);
+  assert.equal(await page.locator('.choices select:visible').count(), 1);
+  for (const name of ['review', 'parallel', 'mobile']) {
+    if (compact) await page.selectOption('.all-demos', name);
+    else if (name === 'mobile') await page.selectOption('.more-demos', name);
+    else await page.click('[data-tour=' + name + ']');
+    assert.equal(new URL(page.url()).hash, '#' + name);
+    assert.equal(await page.inputValue('.all-demos'), name);
+    assert.equal(await page.inputValue('.more-demos'), name === 'mobile' ? name : '');
+    await campaign.locator('body[data-step="' + await page.getAttribute('.stage', 'data-revision') + '"]').waitFor();
+  }
+  await page.reload();
+  await campaign.locator('body[data-step]').waitFor();
+  assert.equal(await page.inputValue('.choices select:visible'), 'mobile');
+  await page.setViewportSize({ width: compact ? 1280 : 390, height: 860 });
+  assert.equal(await page.inputValue('.choices select:visible'), 'mobile');
+  await page.setViewportSize({ width, height: 860 });
+  assert.equal(await page.locator('.coach, .steps, .back').count(), 0);
+  await page.click('.restart');
+  await page.click('.play');
+  assert.equal(await page.textContent('.play'), 'Play');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  assert.equal(await page.inputValue('.choices select:visible'), 'mobile');
+  await page.click('nav a[href="#install"]');
+  await page.click('#copy');
+  await page.locator('#status').filter({ hasText: 'Command selected' }).waitFor();
+  assert.equal(await page.evaluate(() => getSelection().toString()), await page.locator('code').textContent());
+  await page.goto('http://demo.test/explore.html');
+  const sandbox = page.frameLocator('iframe');
+  await sandbox.locator('#messages .assistant.history-item').last().waitFor();
+  await sandbox.locator('#quota-5h-pct').waitFor();
+  assert.equal(await sandbox.locator('#quota-pie-arc').getAttribute('stroke'), '#AE5332');
+  assert.ok(await sandbox.locator('#input').isEditable());
+  assert.equal(await sandbox.locator('#messages .assistant.history-item').count(), 3);
   await page.goto('http://demo.test/');
   await page.waitForSelector('#hero-slides');
   assert.equal(await page.locator('.tour').count(), 0);
@@ -47,7 +88,7 @@ async function check(browser, width) {
     await desktop.locator('.msg-thinking').waitFor();
     await desktop.locator('.msg-thinking').waitFor({ state: 'detached', timeout: 3000 });
     await desktop.locator('.msg.assistant').filter({ hasText: 'idempotency key' }).waitFor();
-    await page.locator('.steps button').nth(9).click();
+    await page.locator('.steps button').nth(10).click();
     await desktop.locator('#autocomplete').filter({ hasText: 'codex' }).waitFor();
     await input.evaluate(el => new Promise((resolve, reject) => {
       const timeout = setTimeout(() => reject(Error(el.value)), 3000);
@@ -58,6 +99,22 @@ async function check(browser, width) {
     await desktop.locator('#codex-5h-pct').waitFor();
     await desktop.locator('#topic-chip').filter({ hasText: 'codex' }).waitFor();
     await desktop.locator('#autocomplete').waitFor({ state: 'hidden' });
+    await page.click('[data-tour=parallel]');
+    await page.click('.next');
+    await desktop.locator('#autocomplete').filter({ hasText: 'codex' }).waitFor();
+    await input.evaluate(el => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(Error(el.value)), 3000);
+      function check() {
+        if (!el.value.startsWith('#checkout@claude,@co ')) return;
+        clearTimeout(timer);
+        el.removeEventListener('input', check);
+        resolve();
+      }
+      el.addEventListener('input', check);
+      check();
+    }));
+    await desktop.locator('#topic-chip.origin-broadcast').waitFor();
+    assert.equal(await input.inputValue(), 'Review the retry fix before release.');
     await page.emulateMedia({ reducedMotion: 'reduce' });
   }
   if (width === 390) {
@@ -68,7 +125,7 @@ async function check(browser, width) {
     const banner = client.locator('#connection-banner');
     assert.equal(await banner.isVisible(), false, await banner.innerText());
   }
-  for (const name of ['handoff', 'parallel', 'mobile']) {
+  for (const name of ['handoff', 'parallel', 'review', 'mobile']) {
     await page.click('[data-tour=' + name + ']');
     const count = await page.locator('.steps button').count();
     assert.ok(count > 1);
@@ -80,8 +137,18 @@ async function check(browser, width) {
       await client.locator('body[data-step="' + revision + '"]').waitFor({ state: 'attached' });
       if (name === 'handoff') {
         const messages = client.locator('#messages > .msg');
-        const working = [2, 4, 6, 11].includes(i);
-        assert.equal(await messages.count(), Math.min(i - 1, 6) + Number(i === 11) + Number(working));
+        const scroll = await client.locator('#messages').evaluate(async el => {
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const pin = el.querySelector('.msg-pin-btn[data-demo-target]')?.getBoundingClientRect();
+          const view = el.getBoundingClientRect();
+          return { gap: el.scrollHeight - el.clientHeight - el.scrollTop,
+            pinVisible: !!pin && pin.top >= view.top && pin.bottom <= view.bottom };
+        });
+        if (i === 8 || i === 9) assert.ok(scroll.pinVisible, 'Context pin must be visible');
+        else assert.ok(Math.abs(scroll.gap) <= 1, 'Chat scrolled away from latest message at step ' + i);
+        if (i === 7) assert.match(await messages.last().innerText(), /Usage limit reached/);
+        const working = [2, 4, 6, 12].includes(i);
+        assert.equal(await messages.count(), Math.min(i - 1, 6) + Number(i === 12) + Number(working));
         assert.equal(await client.locator('.msg-thinking').count(), Number(working));
         if (working) {
           assert.match(await messages.last().locator('.thinking-live').textContent(), /…$/);
@@ -89,7 +156,15 @@ async function check(browser, width) {
             assert.ok(await messages.last().locator(control).isVisible(), control);
           }
         }
-        const codex = i >= 10;
+        const codex = i >= 11;
+        if (width === 390 && i === 3) {
+          // Recover the active provider when the initial agent list was empty.
+          await client.locator('#input').evaluate(async () => {
+            _agentsCache = [];
+            await loadPromptHistory();
+            await updateActiveQuotaGauge();
+          });
+        }
         const gauge = client.locator(codex ? '#codex-5h-pct' : '#quota-5h-pct');
         await gauge.waitFor({ state: 'visible' });
         const prefix = codex ? '#codex' : '#quota';
@@ -100,7 +175,35 @@ async function check(browser, width) {
         assert.equal(await gauge.textContent(), codex ? '20' : i < 3 ? '95' : i < 5 ? '97' : i < 7 ? '99' : '100');
         assert.ok(await client.locator(codex ? '#quota-display' : '#codex-quota-display').isHidden());
       } else {
-        assert.equal(await client.locator('#quota-display:visible, #codex-quota-display:visible').count(), 0);
+        if (name === 'parallel' && i >= 2) {
+          const recipients = await client.locator('#topic-chip').evaluate(chip => {
+            const bounds = chip.getBoundingClientRect();
+            return [...chip.querySelectorAll('.chip-broadcast-agent')].filter(agent => {
+              const rect = agent.getBoundingClientRect();
+              return rect.width && rect.left >= bounds.left && rect.right <= bounds.right;
+            }).map(agent => agent.textContent);
+          });
+          assert.deepEqual(recipients, ['@claude', '@codex']);
+        }
+        if (name === 'review') {
+          if (i === 3) {
+            const files = client.locator('.gitdiff-file-path');
+            assert.deepEqual(await files.allTextContents(), ['coupon.ts', 'coupon.test.ts']);
+            assert.ok(await files.last().isVisible());
+          }
+          if (i === 4 || i === 7) {
+            const pins = await client.locator('#input').evaluate(() => getPinnedItems());
+            assert.equal(pins.length, 1);
+            assert.equal(pins[0].agent, i === 4 ? 'claude' : 'codex');
+            assert.match(pins[0].content, i === 4 ? /coupon\.ts\ncoupon\.test\.ts/ : /deadline is exclusive/);
+          }
+        }
+        const codex = name === 'mobile' || (name === 'review' && i >= 4 && i <= 6);
+        const prefix = codex ? '#codex' : '#quota';
+        await client.locator(prefix + '-5h-pct').waitFor({ state: 'visible', timeout: 3000 });
+        for (const arc of ['-pie-arc', '-7d-arc']) {
+          assert.equal(await client.locator(prefix + arc).getAttribute('stroke'), codex ? '#7070a0' : '#AE5332');
+        }
       }
       if (name === 'handoff' && i === 1 && width === 1280) {
         await page.click('.view-toggle');
@@ -110,7 +213,13 @@ async function check(browser, width) {
       }
       async function point(selector) {
         const iframe = page.locator(client === phone ? '.phone' : '.desktop');
-        await iframe.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        // Keep the scaled composer away from Chrome's bottom hit-test boundary.
+        await iframe.evaluate(el => {
+          el.scrollIntoView({ block: 'center', behavior: 'instant' });
+          if (innerWidth >= 600 && el.classList.contains('phone') && el.getBoundingClientRect().bottom > innerHeight - 120) {
+            window.scrollBy({ top: 120, behavior: 'instant' });
+          }
+        });
         await client.locator(selector).evaluate(el => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         const rect = await iframe.boundingBox();
         const offset = await client.locator(selector).evaluate(el => {
@@ -132,14 +241,14 @@ async function check(browser, width) {
           await page.mouse.move(x + 65, y);
           await page.mouse.up();
         }
-      } else if ((name === 'handoff' && [1, 3, 5, 7, 8, 10].includes(i)) || (name === 'parallel' && i === 2) || (name === 'mobile' && i === 3)) {
+      } else if ((name === 'handoff' && [1, 3, 5, 8, 9, 11].includes(i)) || (name === 'review' && [1, 3, 4, 6, 7].includes(i)) || (name === 'parallel' && i === 2) || (name === 'mobile' && i === 3)) {
         const { x, y } = await point('[data-demo-target]');
         await page.mouse.click(x, y);
       } else await page.click('.next');
       await page.getByText((i + 1) + '/' + count, { exact: true }).waitFor({ state: 'attached' });
       assert.ok(await page.locator('.tour').evaluate(el => el.scrollWidth <= el.clientWidth));
     }
-    const expected = { handoff: 'one charge', parallel: 'simultaneous retries', mobile: '24 checkout tests passed' }[name];
+    const expected = { handoff: 'one charge', parallel: 'simultaneous retries', review: 'All three cases pass', mobile: '24 checkout tests passed' }[name];
     for (const selector of name === 'mobile' ? ['.desktop', '.phone'] : ['.desktop']) {
       await page.frameLocator(selector).locator('#messages .msg.assistant').filter({ hasText: expected }).waitFor({ state: 'attached' });
     }
@@ -195,6 +304,30 @@ async function check(browser, width) {
     await tour.locator('[data-tour=parallel]').click();
     const revision = await tour.locator('.stage').getAttribute('data-revision');
     await tour.frameLocator('.desktop').locator('body[data-step="' + revision + '"] #messages .msg').first().waitFor();
+    const embedded = tour.frameLocator('.desktop');
+    await embedded.locator('#input').evaluate(() => {
+      _providerMetadata = {};
+      _agentsCache = [];
+      setVisibleQuotaBackend(null);
+    });
+    await tour.locator('[data-tour=handoff]').click();
+    const meter = embedded.locator('#quota-5h-pct');
+    await meter.waitFor({ state: 'visible' });
+    assert.equal(await meter.textContent(), '95');
+    assert.ok(await meter.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      const help = document.getElementById('help-btn').getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= help.left && rect.bottom <= innerHeight &&
+        document.getElementById('quota-display').contains(
+          document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+    }), 'Native meter must be unobstructed beside Help');
+    await tour.locator('a[href="explore.html"]').click();
+    const explorer = tour.frameLocator('iframe[title="Squid offline client"]');
+    await explorer.locator('#messages .assistant.history-item').first().waitFor();
+    assert.equal(await explorer.locator('#messages .assistant.history-item').count(), 3);
+    assert.ok(await explorer.locator('#input').isEditable());
+    await tour.locator('a[href="intro.html"]').click();
+    await tour.locator('.desktop[data-ready=true]').waitFor();
   }
   assert.deepEqual(errors, []);
   await page.close();

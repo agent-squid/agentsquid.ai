@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentSquid — Your AI coding agents, better together.</title>
+<meta name="description" content="Use Claude Code and Codex together. Share context, compare answers and keep coding from your phone with AgentSquid. Free and open source.">
+<link rel="icon" href="agent_squid_400.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@700&amp;display=swap">
+<link rel="stylesheet" href="demo/campaign.css">
+</head>
+<body>
+<header><nav>
+  <a class="brand" href="./"><img src="agent_squid_400.png" width="54" height="54" alt="">AgentSquid</a>
+  <a class="github" href="https://github.com/agent-squid/squid">GitHub</a>
+  <a class="pill" href="#install">Install Squid</a>
+</nav></header>
+<main>
+  <section class="hero">
+    <h1>Your AI coding agents.<br><span>Better together.</span></h1>
+    <p>Claude Code and Codex in one workspace.</p>
+    <div class="actions"><a class="pill" href="#install">Install Squid</a>
+      <a href="#demo">See it in action</a></div>
+    <small>Free and open source. Runs on your machine.</small>
+  </section>
+  <section class="tour" id="demo" data-start="4" data-showcase aria-label="Interactive product demo">
+    <div class="choices" role="group" aria-label="Choose a demo">
+      <select class="all-demos" aria-label="Choose a demo">
+        <optgroup label="Collaboration">
+          <option value="handoff" data-featured>Switch agents</option>
+          <option value="review" data-featured>Code review</option>
+          <option value="parallel" data-featured>Run in parallel</option>
+        </optgroup>
+        <optgroup label="Mobility">
+          <option value="mobile">Go mobile</option>
+        </optgroup>
+      </select>
+    </div>
+    <div class="player">
+      <div class="stage"><img src="images/1_chat_broadcast.png" alt="Squid chat with multiple coding agents"></div>
+      <div class="transport" hidden>
+        <small>Simulated demo</small>
+        <button class="play"></button>
+        <button class="restart">Replay</button>
+      </div>
+    </div>
+  </section>
+  <section id="install">
+    <img src="agent_squid_400.png" width="84" height="84" alt="">
+    <h2>Your machine. Your subscriptions.<br>Your code.</h2>
+    <p>Sign in to at least one coding agent, then run this in your terminal.</p>
+    <div class="command"><code>curl -fsSL https://agentsquid.ai/install.sh | bash</code><button class="pill" id="copy">Copy</button></div>
+    <div role="status" id="status"></div>
+    <p class="after">Open the local URL printed by the installer.</p>
+    <a href="install.sh">Inspect the installer</a>
+  </section>
+</main>
+<footer><a href="./">AgentSquid</a><a href="explore.html">Explore the client</a><a href="docs/">Docs</a><a href="https://github.com/agent-squid/squid">GitHub</a></footer>
+<script type="module" src="demo/campaign.js"></script>
+</body>
+</html>

@@ -278,6 +278,10 @@ async function main() {
 
   await buildDemoClient();
   const demoDir = await versionDemo();
+  const explore = await readFile(path.join(ROOT, "explore.html"), "utf8");
+  await writeFile(path.join(OUT_DIR, "explore.html"), explore.replace('"./demo/', `"./${demoDir}/`));
+  const campaign = await readFile(path.join(ROOT, "campaign.html"), "utf8");
+  await writeFile(path.join(OUT_DIR, "campaign.html"), campaign.replaceAll('"demo/', `"${demoDir}/`));
   const blogPosts = [];
   for (const { file, section } of templatedHtml) {
     const base = file.includes("/") ? "../" : "";
