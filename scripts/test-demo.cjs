@@ -175,6 +175,27 @@ async function check(browser, width) {
   for (const asset of ['player.js', 'tour.css', 'journeys.js', 'bridge.js', 'offline.js', 'squid/index.html', 'squid/app.js', 'squid/style.css']) {
     assert.ok(demoPaths.has('/' + prefix + '/' + asset), asset);
   }
+  if (width === 390) {
+    // Squid previews sandbox the tour itself. Its child cannot navigate to
+    // another document protected by frame-ancestors 'self'.
+    await page.route('http://demo.test/**', route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === '/preview') return route.fulfill({
+        contentType: 'text/html',
+        body: '<iframe sandbox="allow-scripts" src="/intro.html" width="375" height="800"></iframe>',
+      });
+      return route.fulfill({ path: '_site' + path, headers: {
+        'Access-Control-Allow-Origin': '*',
+        'Content-Security-Policy': "sandbox allow-scripts; frame-ancestors 'self'",
+      } });
+    });
+    await page.goto('http://demo.test/preview');
+    await page.frameLocator("iframe").locator(".desktop[data-ready=true]").waitFor();
+    const tour = page.frameLocator('iframe');
+    await tour.locator('[data-tour=parallel]').click();
+    const revision = await tour.locator('.stage').getAttribute('data-revision');
+    await tour.frameLocator('.desktop').locator('body[data-step="' + revision + '"] #messages .msg').first().waitFor();
+  }
   assert.deepEqual(errors, []);
   await page.close();
   console.log('Demo passed at ' + width + 'px');

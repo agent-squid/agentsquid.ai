@@ -1,5 +1,7 @@
 // The iframe has an opaque origin. Keep even direct visits ephemeral.
 (() => {
+  // The sandbox blocks access to the native service worker getter.
+  Object.defineProperty(navigator, 'serviceWorker', { value: { register: async () => { throw new Error('Offline demo'); } } });
   for (const key of ['localStorage', 'sessionStorage']) {
     const values = new Map();
     Object.defineProperty(window, key, { value: {
