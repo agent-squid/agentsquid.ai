@@ -1,5 +1,5 @@
 import { loadClient } from './client.js';
-import { journeys } from './journeys.js';
+import { catalog, journeys } from './journeys.js';
 
 
 const root = document.querySelector('.tour');
@@ -18,6 +18,15 @@ function element(tag, className, text = '') {
 
 const stage = find('.stage');
 const showcase = root.hasAttribute('data-showcase');
+const choices = find('.choices');
+if (choices && showcase) {
+  for (const [id, item] of Object.entries(catalog)) {
+    if (!item.tab) continue;
+    const button = element('button', '', item.tab);
+    button.dataset.tour = id;
+    choices.append(button);
+  }
+}
 let revision = 0;
 const devices = new Map();
 const toggle = element('button', 'view-toggle');
@@ -122,6 +131,7 @@ function show(name, step) {
   for (const button of root.querySelectorAll('[data-tour]')) {
     button.setAttribute('aria-pressed', button.dataset.tour === name);
   }
+  root.dispatchEvent(new CustomEvent('demostep', { detail: { name, index } }));
   if (!showcase) updateGuide(frame, frames, name, last);
   if (last) playing = false;
   schedule();
@@ -161,8 +171,14 @@ function openJourney() {
   const selected = Object.hasOwn(journeys, name) ? name : 'handoff';
   show(selected, selected === 'handoff' ? Number(root.dataset.start || 0) : 0);
 }
-function chooseJourney(name) {
-  history.replaceState(null, '', '#' + name);
+export function currentStep() { return { name: journey, index }; }
+export function seek(step) {
+  playing = false;
+  show(journey, step);
+}
+export function chooseJourney(name) {
+  if (root.hasAttribute('data-help') && location.hash !== '#' + name) history.pushState(null, '', '#' + name);
+  else history.replaceState(null, '', '#' + name);
   playing = !reduced.matches;
   openJourney();
 }
@@ -170,7 +186,10 @@ for (const button of root.querySelectorAll('[data-tour]')) {
   button.onclick = () => chooseJourney(button.dataset.tour);
 }
 window.addEventListener('hashchange', () => {
-  if (Object.hasOwn(journeys, location.hash.slice(1))) openJourney();
+  if (root.hasAttribute('data-help') || Object.hasOwn(journeys, location.hash.slice(1))) {
+    playing = !reduced.matches;
+    openJourney();
+  }
 });
 document.addEventListener('visibilitychange', schedule);
 for (const control of root.querySelectorAll('[hidden]')) control.hidden = false;

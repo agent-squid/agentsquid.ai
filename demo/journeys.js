@@ -44,7 +44,7 @@ const corrected = changeReply('Confirmed. The spec says the coupon expires at th
 const implemented = [implement, coupon];
 const critiqued = [...implemented, askReview, feedback];
 
-export const journeys = {
+const stories = {
   handoff: [
     { hint: 'Ask Claude to investigate a duplicate charge in #checkout.', action: 'Send', send: true, draft: question, messages: [] },
     { hint: 'Claude is tracing the payment retry.', action: 'See diagnosis', duration: 1600, messages: [question, pending('claude', 'Tracing the payment retry…')] },
@@ -89,3 +89,58 @@ export const journeys = {
     { hint: 'Both screens show the same test result.', messages: [...reviewed, follow, reply('codex', 'All 24 checkout tests passed.')], synced: true }
   ]
 };
+
+// Short walkthroughs reuse the same chat history as the longer stories.
+
+export const catalog = {
+  handoff: {
+    tab: 'Handoff', category: 'Agents', title: 'Switch agents mid-task',
+    description: 'Keep working with Codex when Claude hits a usage limit.',
+    keywords: 'quota ran out of tokens rate limit resume continue context',
+    steps: ['Stay in the same topic when Claude reaches its limit.', 'Pin the diagnosis and the fix so Codex has both replies.', 'Select Codex and ask it to test the fix.'],
+    related: ['pins', 'parallel'], frames: stories.handoff
+  },
+  review: {
+    tab: 'Review', category: 'Code review', title: 'Get a second opinion on a change',
+    description: 'Have Codex check Claude’s edits, then send the findings back.',
+    keywords: 'cross review diff files bug feedback',
+    steps: ['Ask Claude to implement a change and add a test.', 'Pin the reply with the changed files and ask Codex to check an edge case.', 'Pin the review and ask Claude to verify the finding before editing.'],
+    related: ['feedback', 'pins'], frames: stories.review
+  },
+  parallel: {
+    tab: 'Parallel', category: 'Agents', title: 'Ask two agents at once',
+    description: 'Send one prompt to Claude and Codex and compare their answers.',
+    keywords: 'broadcast parallel multiple simultaneous both',
+    steps: ['Start a prompt for Claude.', 'Add Codex as a second recipient before sending.', 'Compare both replies in the same topic.'],
+    related: ['review', 'handoff'], frames: stories.parallel
+  },
+  mobile: {
+    tab: 'Mobile', category: 'Mobile', title: 'Continue a desktop chat on your phone',
+    description: 'Send a follow-up from your phone and see the result on both screens.',
+    keywords: 'mobile remote sync devices',
+    steps: ['Open the same Squid workspace on your phone.', 'Switch to the topic you were using on desktop.', 'Send your follow-up and check the reply on either device.'],
+    related: ['swipe', 'handoff'], frames: stories.mobile
+  },
+  pins: {
+    category: 'Context', title: 'Pin multiple replies',
+    description: 'Give another agent the exact messages it needs for the next task.',
+    keywords: 'pin context share history attach messages',
+    steps: ['Pin the first reply you want to share.', 'Pin the second reply in the same topic.', 'Choose the receiving agent and send the prompt with both pins.'],
+    related: ['handoff', 'review'], frames: stories.handoff.slice(7)
+  },
+  feedback: {
+    category: 'Code review', title: 'Verify a reviewer’s feedback',
+    description: 'Reproduce a reported bug before changing the code.',
+    keywords: 'fix review comments regression test',
+    steps: ['Pin the reviewer’s finding.', 'Ask the original agent to check it against the spec.', 'Check that the tests cover both sides of the boundary.'],
+    related: ['review', 'parallel'], frames: stories.review.slice(5)
+  },
+  swipe: {
+    category: 'Mobile', title: 'Switch topics with a swipe',
+    description: 'Return to a recent conversation from the phone composer.',
+    keywords: 'gesture mobile navigation previous chat',
+    steps: ['Swipe right across the message composer.', 'Check the topic name and conversation before sending your next message.'],
+    related: ['mobile', 'pins'], frames: [stories.mobile[1], { messages: reviewed, phone: reviewed, hint: "You’re back in #checkout on both screens." }]
+  }
+};
+export const journeys = Object.fromEntries(Object.entries(catalog).map(([id, item]) => [id, item.frames]));

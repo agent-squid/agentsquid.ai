@@ -8,10 +8,12 @@
 <link rel="icon" href="agent_squid_400.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@700&amp;display=swap">
 <link rel="stylesheet" href="demo/campaign.css">
+<link rel="stylesheet" href="demo/library.css">
 </head>
 <body>
 <header><nav>
   <a class="brand" href="./"><img src="agent_squid_400.png" width="54" height="54" alt="">AgentSquid</a>
+  <a href="help/">Help</a>
   <a class="github" href="https://github.com/agent-squid/squid">GitHub <span aria-hidden="true">↗</span></a>
 </nav></header>
 <main>
@@ -23,11 +25,8 @@
   </section>
   <section class="tour" id="demo" data-start="4" data-showcase aria-label="Interactive product demo">
     <div class="choices" role="group" aria-label="Choose a demo">
-      <button data-tour="handoff">Handoff</button>
-      <button data-tour="review">Review</button>
-      <button data-tour="parallel">Parallel</button>
-      <button data-tour="mobile">Mobile</button>
     </div>
+    <p class="current-demo" aria-live="polite"></p>
     <div class="player">
       <div class="stage"><img src="images/1_chat_broadcast.png" alt="Squid chat with multiple coding agents"></div>
       <div class="transport" hidden>
@@ -36,6 +35,7 @@
         <button class="restart">Replay</button>
       </div>
     </div>
+    <button class="browse" aria-haspopup="dialog">Explore all demos →</button>
   </section>
   <section id="install">
     <img src="agent_squid_400.png" width="84" height="84" alt="">

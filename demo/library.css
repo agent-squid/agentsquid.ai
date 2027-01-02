@@ -1,0 +1,40 @@
+.tour .browse,.browse,dialog>a,.related a{display:block;color:#ac3d0b;background:none;font-weight:600}
+.browse{margin:18px auto;padding:10px}
+.current-demo{text-align:center;font-weight:600;margin-bottom:16px}
+.current-demo:empty{display:none}
+dialog{width:min(580px,94vw);max-height:90dvh;border:0;border-radius:20px;padding:24px;color:var(--ink);box-shadow:0 24px 90px #28170630}
+dialog::backdrop{background:#201e1c66}
+body:has(dialog[open]){overflow:hidden}
+dialog header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+dialog header button{background:none;font-size:26px;width:44px}
+dialog>a{margin-top:16px}
+.directory input{width:100%;padding:12px;font:inherit;border:1px solid #cdcac5;border-radius:10px}
+.filters{display:flex;flex-wrap:wrap;gap:4px;margin:12px 0}
+.filters button{font-size:14px;padding:8px 9px;background:none;border-radius:8px;color:#595652}
+.filters [aria-pressed=true]{background:#252322;color:white}
+.results{overflow:auto;max-height:46dvh;overscroll-behavior:contain}
+.results a{display:block;padding:12px;border-radius:10px;font-weight:600}
+.results a:hover,.results a[aria-current]{background:#fff0e4;text-decoration:none}
+.results small{display:block;color:#615d58;font-weight:400;margin-top:3px}
+.help{display:grid;grid-template-columns:300px minmax(0,1fr);gap:6%;width:min(1080px,92%);margin:36px auto 80px}
+.help h1{font-size:28px;margin-bottom:20px}
+.help aside .browse{display:none}
+.help aside .results{max-height:60dvh}
+.help article{scroll-margin-top:20px}
+.help h2{font-size:clamp(30px,4vw,46px);margin:8px 0 12px}
+.category{color:#a83c09;font-weight:600;font-size:14px}
+.description{color:#595652;font-size:18px}
+.help .tour{width:100%;margin:24px auto}
+.help .stage{height:clamp(360px,58dvh,600px)}
+.guide{display:flex;align-items:center;gap:10px;background:white;border:1px solid #e7e1da;border-radius:14px;padding:10px;font-size:15px}
+.guide p{flex:1;text-align:center}
+.guide button{width:44px;font-size:18px;color:var(--ink)}
+.guide button:disabled{opacity:.3;cursor:default}
+.help li,.related a{margin:10px 0}
+@media(max-width:800px){
+ .help{display:block;margin-top:12px}
+ .help aside .directory,.help h1{display:none}
+ .help aside .browse{display:block;margin:0 0 22px;background:white;width:100%;border:1px solid #dedbd6;border-radius:10px}
+ dialog{padding:16px}
+ .help .transport{gap:5px}
+}
