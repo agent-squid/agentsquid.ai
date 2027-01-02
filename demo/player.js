@@ -40,7 +40,7 @@ toggle.onclick = () => {
 };
 function send(device) {
   device.contentWindow.postMessage({
-    type: 'squid-frame', revision, showcase, frame: journeys[journey][index], phone: device.classList.contains('phone')
+    type: 'squid-frame', revision, frame: journeys[journey][index], phone: device.classList.contains('phone')
   }, '*');
 }
 function mount(name) {

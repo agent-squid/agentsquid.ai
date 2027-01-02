@@ -52,11 +52,11 @@ const stories = {
     { hint: 'Claude is updating the retry loop.', action: 'See fix', duration: 1600, messages: [...diagnosis, patch, pending('claude', 'Moving key creation outside the retry loop…')] },
     { hint: 'Ask for a test that reproduces the timeout.', action: 'Send', send: true, draft: requestTest, messages: patched },
     { hint: 'The test request is in. Claude is nearly out of quota.', action: 'See response', duration: 1600, messages: [...patched, requestTest, pending('claude', 'Checking the existing timeout tests…')] },
-    { hint: 'Claude hit its usage limit. Codex can pick up the work.', action: 'Choose context', duration: 3200, messages: history },
-    { hint: 'Pin the diagnosis for Codex.', action: 'Pin diagnosis', messages: history, pin: finding },
-    { hint: 'Include the fix too, so Codex knows what changed.', action: 'Pin fix', messages: history, pins: [finding], pin: fix },
-    { hint: 'Keep the topic and switch to Codex.', action: 'Switch to Codex', messages: history, pins: [finding, fix] },
-    { hint: 'Send both pinned replies with the next prompt.', action: 'Send', send: true, messages: history, pins: [finding, fix], switchFrom: 'claude', duration: 7800, draft: tests },
+    { hint: 'Claude hit its usage limit. Keep the same topic and switch agents.', action: 'Switch to Codex', duration: 3200, messages: history },
+    { hint: 'Codex is taking over in #checkout. Choose which replies to share.', action: 'Choose context', messages: history, switchFrom: 'claude', draft: prompt('', 'codex'), duration: 4600 },
+    { hint: 'Pin Claude’s latest fix so Codex knows what changed.', action: 'Pin fix', messages: history, recipients: ['codex'], pin: fix },
+    { hint: 'Go back to the earlier diagnosis and pin it too.', action: 'Pin diagnosis', messages: history, recipients: ['codex'], pins: [fix], pin: finding },
+    { hint: 'Send both replies to Codex with the test request.', action: 'Send', send: true, messages: history, pins: [fix, finding], duration: 5600, draft: tests },
     { hint: 'Codex is testing the retry with the pinned context.', action: 'See result', duration: 1600, messages: [...history, tests, pending('codex', 'Running the timeout regression test…')] },
     { hint: 'Codex used the two replies to finish the job.', messages: [...history, tests, reply('codex', 'Added a test that drops the first response after payment succeeds. It passed. Two requests, one charge.')] }
   ].map(frame => ({
@@ -97,7 +97,7 @@ export const catalog = {
     tab: 'Handoff', category: 'Agents', title: 'Switch agents mid-task',
     description: 'Keep working with Codex when Claude hits a usage limit.',
     keywords: 'quota ran out of tokens rate limit resume continue context',
-    steps: ['Stay in the same topic when Claude reaches its limit.', 'Pin the diagnosis and the fix so Codex has both replies.', 'Select Codex and ask it to test the fix.'],
+    steps: ['Switch to Codex in the same topic when Claude reaches its limit.', 'Pin Claude’s latest fix, then scroll up and pin the earlier diagnosis.', 'Check that two replies are ready, then ask Codex to test the fix.'],
     related: ['pins', 'parallel'], frames: stories.handoff
   },
   review: {
@@ -125,7 +125,7 @@ export const catalog = {
     category: 'Context', title: 'Pin multiple replies',
     description: 'Give another agent the exact messages it needs for the next task.',
     keywords: 'pin context share history attach messages',
-    steps: ['Pin the first reply you want to share.', 'Pin the second reply in the same topic.', 'Choose the receiving agent and send the prompt with both pins.'],
+    steps: ['Choose Codex in the current topic.', 'Pin the latest fix, then the earlier diagnosis.', 'Send your prompt with both replies selected.'],
     related: ['handoff', 'review'], frames: stories.handoff.slice(7)
   },
   feedback: {

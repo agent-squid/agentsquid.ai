@@ -46,20 +46,17 @@ async function check(browser, width) {
   // Advance from the campaign's opening draft to the limit and both pins.
   await campaign.locator('#send-btn').evaluate(el => el.click());
   await page.click('.play');
-  await campaign.locator('.msg-pin-btn[data-demo-target]').waitFor({ timeout: 8000 });
+  await campaign.locator('.msg-pin-btn[data-demo-target]').waitFor({ timeout: 12000 });
   await page.click('.play');
   for (let selected = 0; selected <= 2; selected++) {
-    const chat = campaign.locator('#messages');
-    const visible = await chat.evaluate(async el => {
-      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const view = el.getBoundingClientRect();
-      return [...el.querySelectorAll('.assistant')].slice(0, 2).filter(reply => {
-        const rect = reply.getBoundingClientRect();
-        return rect.top >= view.top && rect.bottom <= view.bottom;
-      }).length;
-    });
-    assert.equal(visible, 2, 'Both context replies should fit together');
+    const state = await campaign.locator('#input').evaluate(() => ({
+      pins: getPinnedItems().map(item => item.id), label: pinBtn.title, agent: stickyChip.agent
+    }));
+    assert.equal(state.agent, 'codex');
+    assert.deepEqual(state.pins, [[], [4], [2, 4]][selected]);
+    if (selected) assert.match(state.label, new RegExp(selected + ' ready to send'));
     if (selected < 2) {
+      assert.equal(await campaign.locator('.msg-pin-btn[data-demo-target]').getAttribute('data-msg-id'), selected ? '2' : '4');
       const revision = await page.getAttribute('.stage', 'data-revision');
       await campaign.locator('.msg-pin-btn[data-demo-target]').evaluate(el => el.click());
       await campaign.locator('body[data-step="' + (Number(revision) + 1) + '"]').waitFor({ state: 'attached' });
@@ -159,7 +156,7 @@ async function check(browser, width) {
     await desktop.locator('.msg-thinking').waitFor();
     await desktop.locator('.msg-thinking').waitFor({ state: 'detached', timeout: 3000 });
     await desktop.locator('.msg.assistant').filter({ hasText: 'idempotency key' }).waitFor();
-    await page.locator('.steps button').nth(10).click();
+    await page.getByRole('button', { name: /Codex is taking over/ }).click();
     await desktop.locator('#autocomplete').filter({ hasText: 'codex' }).waitFor();
     await input.evaluate(el => new Promise((resolve, reject) => {
       const timeout = setTimeout(() => reject(Error(el.value)), 3000);
@@ -217,7 +214,7 @@ async function check(browser, width) {
           return { gap: el.scrollHeight - el.clientHeight - el.scrollTop,
             pinVisible: !!pin && pin.top >= view.top && pin.bottom <= view.bottom };
         });
-        if (i === 8 || i === 9) assert.ok(scroll.pinVisible, 'Context pin must be visible');
+        if (i === 9 || i === 10) assert.ok(scroll.pinVisible, 'Context pin must be visible');
         else assert.ok(Math.abs(scroll.gap) <= 1, 'Chat scrolled away from latest message at step ' + i);
         if (i === 7) assert.match(await messages.last().innerText(), /Usage limit reached/);
         const working = [2, 4, 6, 12].includes(i);
@@ -229,7 +226,8 @@ async function check(browser, width) {
             assert.ok(await messages.last().locator(control).isVisible(), control);
           }
         }
-        const codex = i >= 11;
+        const codex = i >= 8;
+        if (i === 12) assert.equal(await client.locator('#input').evaluate(() => getPinnedItems().length), 0);
         if (width === 390 && i === 3) {
           // Recover the active provider when the initial agent list was empty.
           await client.locator('#input').evaluate(async () => {
@@ -314,7 +312,7 @@ async function check(browser, width) {
           await page.mouse.move(x + 65, y);
           await page.mouse.up();
         }
-      } else if ((name === 'handoff' && [1, 3, 5, 8, 9, 11].includes(i)) || (name === 'review' && [1, 3, 4, 6, 7].includes(i)) || (name === 'parallel' && i === 2) || (name === 'mobile' && i === 3)) {
+      } else if ((name === 'handoff' && [1, 3, 5, 9, 10, 11].includes(i)) || (name === 'review' && [1, 3, 4, 6, 7].includes(i)) || (name === 'parallel' && i === 2) || (name === 'mobile' && i === 3)) {
         const { x, y } = await point('[data-demo-target]');
         await page.mouse.click(x, y);
       } else await page.click('.next');

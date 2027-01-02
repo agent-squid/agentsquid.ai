@@ -1,31 +1,23 @@
 // Loaded after Squid's classic scripts. Keep client-specific calls here.
 (() => {
   if (parent === window || new URL(document.baseURI).searchParams.has('explore')) return;
-  let frame, phone, revision, showcase;
+  let frame, phone, revision;
   function notify(type) {
     parent.postMessage({ type, revision }, '*');
   }
   // The composer can wrap after the frame renders, shrinking the chat viewport.
   function followConversation() {
-    messages.scrollTop = messages.scrollHeight;
     const pin = messages.querySelector('.msg-pin-btn[data-demo-target]');
-    // Keep the first selected reply in view while adding context or switching
-    // agents. As soon as the next turn starts, resume following new messages.
-    if (showcase && (pin || frame.pins?.length > 1)) {
-      const first = frame.pins?.[0] || frame.pin;
-      const id = frame.messages.indexOf(first) + 1;
-      const reply = messages.querySelector('.assistant[data-msg-id="' + id + '"]');
-      if (reply) {
-        const top = messages.getBoundingClientRect().top;
-        messages.scrollTop += Math.min(0, reply.getBoundingClientRect().top - top - 8);
-      }
-    }
+    let top = messages.scrollHeight - messages.clientHeight;
     if (pin) {
       const view = messages.getBoundingClientRect();
-      const rect = pin.getBoundingClientRect();
-      if (rect.top < view.top) messages.scrollTop += rect.top - view.top - 8;
-      else if (rect.bottom > view.bottom) messages.scrollTop += rect.bottom - view.bottom + 8;
+      const reply = pin.closest('.assistant').getBoundingClientRect();
+      const button = pin.getBoundingClientRect();
+      // Show the reply from its start, keeping the pin reachable on short screens.
+      top = Math.min(top, messages.scrollTop + Math.max(reply.top - view.top - 8, button.bottom - view.bottom + 8));
     }
+    const smooth = frame.recipients && frame.pin || frame.pins?.length > 1;
+    messages.scrollTo({ top, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' });
   }
   const chatLayout = new ResizeObserver(() => {
     followConversation();
@@ -131,8 +123,12 @@
     setTopicChip(topic, switching ? frame.switchFrom : agents[0], false, 0, !adding && agents.length > 1 ? { broadcastAgents: routes(agents) } : {});
     revealRecipients();
     if (adding) addAgent(draft);
-    else showDraft(switching ? '' : draft?.text || '');
+    else if (frame.send && frame.pins?.length > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      showDraft('');
+      typingTimer = setTimeout(() => showDraft(draft.text), 650);
+    } else showDraft(switching ? '' : draft?.text || '');
     if (switching) switchAgent(topic, draft);
+    const previousScroll = messages.scrollTop;
     messages.replaceChildren();
     if (!rows.length) messages.append(bootBanner);
     setPinnedItems((frame.pins || []).map(row => ({
@@ -175,6 +171,7 @@
     chatLayout.disconnect();
     chatLayout.observe(messages);
     for (const row of messages.children) chatLayout.observe(row);
+    messages.scrollTop = previousScroll;
     followConversation();
     document.body.dataset.step = revision;
   }
@@ -267,7 +264,7 @@
     if (event.data?.type !== 'squid-frame') return;
     stopGesture();
     if (!event.data.frame.pin || !frame?.pin) lastPin = null;
-    ({ frame, phone, revision, showcase } = event.data);
+    ({ frame, phone, revision } = event.data);
     draw();
   });
   // Only guided actions can change the scene. Never submit a real turn.
