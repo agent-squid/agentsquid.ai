@@ -56,7 +56,7 @@ export const journeys = {
     { hint: 'Pin the diagnosis for Codex.', action: 'Pin diagnosis', messages: history, pin: finding },
     { hint: 'Include the fix too, so Codex knows what changed.', action: 'Pin fix', messages: history, pins: [finding], pin: fix },
     { hint: 'Keep the topic and switch to Codex.', action: 'Switch to Codex', messages: history, pins: [finding, fix] },
-    { hint: 'Send both pinned replies with the next prompt.', action: 'Send', send: true, messages: history, pins: [finding, fix], switchFrom: 'claude', duration: 6400, draft: tests },
+    { hint: 'Send both pinned replies with the next prompt.', action: 'Send', send: true, messages: history, pins: [finding, fix], switchFrom: 'claude', duration: 7800, draft: tests },
     { hint: 'Codex is testing the retry with the pinned context.', action: 'See result', duration: 1600, messages: [...history, tests, pending('codex', 'Running the timeout regression test…')] },
     { hint: 'Codex used the two replies to finish the job.', messages: [...history, tests, reply('codex', 'Added a test that drops the first response after payment succeeds. It passed. Two requests, one charge.')] }
   ].map(frame => ({
@@ -65,7 +65,7 @@ export const journeys = {
   })),
   parallel: [
     { hint: 'Add Codex to get a second review of the same fix.', action: 'Add Codex', draft: prompt(review.text, 'claude'), messages: [fix] },
-    { hint: 'Add ,@codex to send one prompt to both agents.', addAgent: true, duration: 6200, action: 'Send to both', send: true, draft: review, messages: [fix] },
+    { hint: 'Add ,@codex to send one prompt to both agents.', addAgent: true, duration: 7600, action: 'Send to both', send: true, draft: review, messages: [fix] },
     { hint: 'Both agents are working in #checkout.', action: 'See first reply', messages: started },
     { hint: 'Claude finished. Codex is still reviewing.', action: 'Compare', messages: [review, verdict, pending('codex')] },
     { hint: 'Codex caught a case Claude missed.', messages: reviewed }
@@ -74,10 +74,10 @@ export const journeys = {
     { hint: 'Ask Claude to implement the checkout rule.', draft: implement, send: true, action: 'Send', messages: [] },
     { hint: 'Claude edits the validator and its test.', messages: [implement, pending('claude', 'Testing expired coupons…')], duration: 1800, action: 'See changes' },
     { hint: 'Pin Claude’s reply and changed files for review.', messages: implemented, pin: coupon, action: 'Pin changes', duration: 6200 },
-    { hint: 'Send the pinned changes to Codex in the same topic.', messages: implemented, pins: [coupon], switchFrom: 'claude', draft: askReview, send: true, action: 'Send to Codex', duration: 6200 },
+    { hint: 'Send the pinned changes to Codex in the same topic.', messages: implemented, pins: [coupon], switchFrom: 'claude', draft: askReview, send: true, action: 'Send to Codex', duration: 7600 },
     { hint: 'Codex checks the implementation against the spec.', messages: [...implemented, askReview, pending('codex', 'Checking the cutoff time…')], action: 'See review', duration: 2000 },
     { hint: 'Codex found a boundary bug. Pin the review for Claude.', messages: critiqued, pin: feedback, action: 'Pin review', duration: 6500 },
-    { hint: 'Ask Claude to verify the finding before making a change.', messages: critiqued, pins: [feedback], switchFrom: 'codex', draft: address, send: true, action: 'Send to Claude', duration: 7300 },
+    { hint: 'Ask Claude to verify the finding before making a change.', messages: critiqued, pins: [feedback], switchFrom: 'codex', draft: address, send: true, action: 'Send to Claude', duration: 8700 },
     { hint: 'Claude reproduces the bug and runs the regression tests.', messages: [...critiqued, address, pending('claude', 'Testing just before, at and after expiry…')], action: 'See fix', duration: 2200 },
     { hint: 'Claude fixed the cutoff and verified all three cases.', messages: [...critiqued, address, corrected] }
   ],

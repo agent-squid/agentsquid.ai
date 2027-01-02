@@ -45,7 +45,7 @@ const devices = new Map();
 const toggle = element('button', 'view-toggle');
 if (showcase) find('.transport').append(toggle);
 else find('.transport small').before(toggle);
-let phoneView = false;
+let phoneView = true;
 toggle.onclick = () => {
   if (stage.classList.contains('dual')) stage.classList.toggle('inspect-desktop');
   else phoneView = !phoneView;
@@ -53,12 +53,11 @@ toggle.onclick = () => {
 };
 function send(device) {
   device.contentWindow.postMessage({
-    type: 'squid-frame', revision, frame: journeys[journey][index], phone: device.classList.contains('phone')
+    type: 'squid-frame', revision, showcase, frame: journeys[journey][index], phone: device.classList.contains('phone')
   }, '*');
 }
 function mount(name) {
   const device = element('iframe', name);
-  device.title = 'Squid ' + name + ' demo';
   device.sandbox = 'allow-scripts';
   loadClient(device);
   devices.set(name, device);
@@ -80,17 +79,18 @@ function resize() {
   const narrow = stage.clientWidth < 560;
   const dual = stage.classList.contains('dual');
   stage.classList.toggle('compact', narrow);
-  toggle.hidden = dual ? !narrow : narrow || showcase;
+  toggle.hidden = dual ? !narrow : narrow;
   toggle.textContent = dual ? (stage.classList.contains('inspect-desktop') ? 'Phone' : 'Desktop')
     : (phoneView ? 'Desktop' : 'Phone');
   for (const [name, device] of devices) {
     if (device.hidden) continue;
     const phone = name === 'phone';
     const both = devices.get('phone')?.hidden === false && !narrow;
-    const baseWidth = phone || (!dual && (narrow || phoneView)) ? 375 : 820;
-    const w = showcase && !both ? Math.max(baseWidth, stage.clientWidth) : baseWidth;
     const inset = showcase ? 0 : 12;
     const available = stage.clientWidth - 2 * inset;
+    const mobile = phone || (!dual && (narrow || phoneView));
+    device.title = mobile ? 'Squid phone demo' : 'Squid desktop demo';
+    const w = mobile ? Math.min(420, Math.max(375, available)) : 820;
     const scale = Math.min(1, available * (both ? (phone ? .34 : .64) : 1) / w);
     device.style.width = w + 'px';
     device.style.height = (stage.clientHeight - 2 * inset) / scale + 'px';
@@ -106,7 +106,15 @@ function schedule() {
   if (showcase) find('.play').hidden = index === journeys[journey].length - 1;
   find('.play').ariaLabel = playing ? 'Pause' : 'Play';
   root.classList.toggle('paused', !playing);
-  if (playing && inView && !document.hidden && [...devices.values()].every(d => d.hidden || d.dataset.ready)) timer = setTimeout(advance, journeys[journey][index].duration ?? 4600);
+  const visible = [...devices.values()].filter(device => !device.hidden);
+  const running = playing && inView && !document.hidden && visible.every(device => device.dataset.ready);
+  const duration = running ? journeys[journey][index].duration ?? 4600 : 0;
+  for (const device of visible) {
+    if (device.dataset.ready) device.contentWindow.postMessage({
+      type: 'squid-gesture', revision, duration
+    }, '*');
+  }
+  if (running) timer = setTimeout(advance, duration);
 }
 function pause() {
   playing = false;
@@ -137,7 +145,6 @@ function show(name, step) {
   if (devices.has('phone')) devices.get('phone').hidden = !dual;
   stage.classList.remove('inspect-desktop');
   stage.classList.toggle('dual', dual);
-  stage.classList.toggle('swiping', !!frame.swipe);
   resize();
   for (const device of devices.values()) if (!device.hidden && device.dataset.ready) send(device);
   for (const button of root.querySelectorAll('[data-tour]')) {

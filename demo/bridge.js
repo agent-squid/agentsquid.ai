@@ -1,7 +1,7 @@
 // Loaded after Squid's classic scripts. Keep client-specific calls here.
 (() => {
   if (parent === window || new URL(document.baseURI).searchParams.has('explore')) return;
-  let frame, phone, revision;
+  let frame, phone, revision, showcase;
   function notify(type) {
     parent.postMessage({ type, revision }, '*');
   }
@@ -9,12 +9,29 @@
   function followConversation() {
     messages.scrollTop = messages.scrollHeight;
     const pin = messages.querySelector('.msg-pin-btn[data-demo-target]');
+    // Keep the first selected reply in view while adding context or switching
+    // agents. As soon as the next turn starts, resume following new messages.
+    if (showcase && (pin || frame.pins?.length > 1)) {
+      const first = frame.pins?.[0] || frame.pin;
+      const id = frame.messages.indexOf(first) + 1;
+      const reply = messages.querySelector('.assistant[data-msg-id="' + id + '"]');
+      if (reply) {
+        const top = messages.getBoundingClientRect().top;
+        messages.scrollTop += Math.min(0, reply.getBoundingClientRect().top - top - 8);
+      }
+    }
     if (pin) {
-      const offset = pin.getBoundingClientRect().top - messages.getBoundingClientRect().top;
-      if (offset < 0) messages.scrollTop += offset - 8;
+      const view = messages.getBoundingClientRect();
+      const rect = pin.getBoundingClientRect();
+      if (rect.top < view.top) messages.scrollTop += rect.top - view.top - 8;
+      else if (rect.bottom > view.bottom) messages.scrollTop += rect.bottom - view.bottom + 8;
     }
   }
-  const chatLayout = new ResizeObserver(followConversation);
+  const chatLayout = new ResizeObserver(() => {
+    followConversation();
+    alignFinger();
+  });
+  const routePopupHoldMs = 2200;
   let typingTimer;
   function showDraft(text) {
     clearTimeout(typingTimer);
@@ -57,7 +74,7 @@
         _maybeCollapseExpandedSlug(true);
         revealRecipients();
         hideAutocomplete();
-      }, 950);
+      }, routePopupHoldMs);
     }
     typingTimer = setTimeout(type, 500);
   }
@@ -80,7 +97,7 @@
           else setTopicChip(topic, draft.agents[0]);
           hideAutocomplete();
           typingTimer = setTimeout(() => showDraft(draft.text), 150);
-        }, 850);
+        }, routePopupHoldMs);
       }
       typingTimer = setTimeout(typeAgent, 400);
     }, 450);
@@ -162,11 +179,95 @@
     document.body.dataset.step = revision;
   }
   const style = document.createElement('style');
-  style.textContent = '[data-demo-target]{opacity:1!important;outline:2px solid #77c6b3;outline-offset:2px}';
+  style.textContent = `
+    [data-demo-target] { opacity:1!important }
+    .demo-finger {
+      position:fixed; top:0; left:0; z-index:2147483647; pointer-events:none;
+      width:40px; height:40px; margin:-20px; border-radius:50%;
+      background:rgb(255 91 27 / 25%); opacity:0;
+    }
+    .demo-finger::after {
+      content:''; position:absolute; inset:0; border-radius:inherit;
+      border:2px solid #ff5b1b; opacity:0;
+    }
+    .demo-finger.tap::after { animation:demo-ripple 340ms ease-out }
+    @keyframes demo-ripple {
+      from { opacity:.75; transform:scale(.65) }
+      to { opacity:0; transform:scale(1.45) }
+    }`;
   document.head.append(style);
+  const finger = document.createElement('div');
+  finger.className = 'demo-finger';
+  finger.setAttribute('aria-hidden', 'true');
+  document.body.append(finger);
+  let approachTimer, tapTimer, lastPin;
+  // Keep the animation relative to its target as the composer reflows.
+  let anchor;
+  function alignFinger() {
+    if (!anchor) return;
+    const rect = anchor.target.getBoundingClientRect();
+    finger.style.left = (rect.left + rect.width / 2 - anchor.x) + 'px';
+    finger.style.top = (rect.top + rect.height / 2 - anchor.y) + 'px';
+  }
+  window.addEventListener('resize', alignFinger);
+  messages.addEventListener('scroll', alignFinger);
+  function stopGesture() {
+    anchor = null;
+    finger.style.left = finger.style.top = '0px';
+    clearTimeout(approachTimer);
+    clearTimeout(tapTimer);
+    finger.classList.remove('tap');
+    for (const animation of finger.getAnimations()) animation.cancel();
+    finger.style.opacity = 0;
+  }
+  function gesture(duration) {
+    stopGesture();
+    const swipe = phone && frame.swipe;
+    const target = swipe ? input : document.querySelector('[data-demo-target]');
+    if (!target) return;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const present = () => {
+      const rect = target.getBoundingClientRect();
+      const x = rect.left + rect.width / 2;
+      const y = rect.top + rect.height / 2;
+      anchor = { target, x, y };
+      const position = (dx, dy, scale = 1) => `translate(${dx}px,${dy}px) scale(${scale})`;
+      const end = position(x, y);
+      finger.style.transform = end;
+      if (!duration || reduced) {
+        finger.style.opacity = 1;
+        return;
+      }
+      const start = frame.pin && lastPin ? lastPin : position(x - 36, y + 18);
+      if (frame.pin) lastPin = end;
+      finger.animate(swipe ? [
+        { transform:position(x - 56, y), opacity:0 },
+        { transform:position(x - 56, y, .82), opacity:1, offset:.2 },
+        { transform:position(x + 56, y), opacity:1, offset:.82 },
+        { transform:position(x + 56, y), opacity:0 }
+      ] : [
+        { transform:start, opacity:0 },
+        { transform:start, opacity:1, offset:.12 },
+        { transform:end, opacity:1, offset:.57 },
+        { transform:position(x, y, .72), opacity:1, offset:.77 },
+        { transform:end, opacity:1, offset:.9 },
+        { transform:end, opacity:0 }
+      ], { duration:1400, easing:'linear' });
+      if (!swipe) tapTimer = setTimeout(() => finger.classList.add('tap'), 1060);
+    };
+    if (!duration || reduced) present();
+    else approachTimer = setTimeout(present, Math.max(0, duration - 1400));
+  }
   window.addEventListener('message', event => {
-    if (event.source !== parent || event.origin !== location.origin || event.data?.type !== 'squid-frame') return;
-    ({ frame, phone, revision } = event.data);
+    if (event.source !== parent || event.origin !== location.origin) return;
+    if (event.data?.type === 'squid-gesture' && event.data.revision === revision) {
+      gesture(event.data.duration);
+      return;
+    }
+    if (event.data?.type !== 'squid-frame') return;
+    stopGesture();
+    if (!event.data.frame.pin || !frame?.pin) lastPin = null;
+    ({ frame, phone, revision, showcase } = event.data);
     draw();
   });
   // Only guided actions can change the scene. Never submit a real turn.

@@ -15,16 +15,13 @@
 .journeys button[aria-pressed=true] {background:#f0704017;color:var(--accent);box-shadow:inset 3px 0 var(--accent)}
 .journeys button:hover,.transport button:hover {color:white}
 .player {border:1px solid var(--line-strong); border-radius:22px; background:var(--surface); overflow:hidden; box-shadow:0 24px 65px #0004}
-.stage {position:relative;height:760px; background:radial-gradient(ellipse at 70% 15%,#304343,transparent 65%),linear-gradient(130deg,#362627,#191923)}
+.stage {position:relative;height:min(760px,80dvh); background:radial-gradient(ellipse at 70% 15%,#304343,transparent 65%),linear-gradient(130deg,#362627,#191923)}
 .stage>img {width:100%;object-fit:contain}
 .stage iframe {position:absolute;top:12px;transform-origin:top left;outline:1px solid #515160;border:0;border-radius:14px;background:#0f0f13}
 .stage .phone {outline:5px solid #585864;border-radius:30px}
 .stage.compact.dual:not(.inspect-desktop) .desktop,
 .stage.compact.dual.inspect-desktop .phone {visibility:hidden}
-.stage.compact.swiping:after {right:50%}
 .transport .view-toggle {font-size:12px;color:var(--accent-2)}
-.swiping:after {content:'→';position:absolute;bottom:36px;right:19%;color:#111;background:#88eed9;border-radius:50%;padding:4px 9px;pointer-events:none;animation:drag 1.8s infinite}
-@keyframes drag {from {transform:translateX(-35px)} to {transform:translateX(36px)}}
 .transport,.coach {display:flex; align-items:center; gap:10px}
 .coach {margin:14px 14px 0;padding:12px;background:#20282b;border-radius:13px;min-height:74px;position:relative}
 .coach:before {content:'';position:absolute;top:-8px;left:32px;border-bottom:9px solid #20282b;border-inline:9px solid transparent}
@@ -47,7 +44,6 @@
 }
 @media(max-width:620px){
   .tour h1 {font-size:36px}
-  .stage {height:clamp(480px,76svh,760px)}
   .coach {margin:8px 8px 0;gap:6px;padding:10px}
   .count {display:none}
   .tour .next {max-width:100px;padding:9px}
@@ -55,7 +51,6 @@
   .journeys {grid-template-columns:repeat(2,1fr)}
   .journeys button {font-size:13px}
 }
-@media(prefers-reduced-motion:reduce){.swiping:after {animation:none}}
 .tour [hidden] {display:none}
 @media(max-width:980px){
   .intro {display:contents}

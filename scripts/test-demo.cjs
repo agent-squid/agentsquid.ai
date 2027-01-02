@@ -2,6 +2,19 @@
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 
+async function checkFinger(client) {
+  const aligned = await client.locator('[data-demo-target]').evaluate(async target => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const finger = document.querySelector('.demo-finger');
+    const a = finger.getBoundingClientRect();
+    const b = target.getBoundingClientRect();
+    return getComputedStyle(finger).opacity === '1' &&
+      Math.abs(a.left + a.right - b.left - b.right) < 2 &&
+      Math.abs(a.top + a.bottom - b.top - b.bottom) < 2;
+  });
+  assert.ok(aligned, 'Paused fingertip should stay centered on its target');
+}
+
 async function check(browser, width) {
   const page = await browser.newPage({ viewport: { width, height: 860 }, reducedMotion: 'reduce', hasTouch: width < 600 });
   page.setDefaultTimeout(4000);
@@ -17,9 +30,41 @@ async function check(browser, width) {
   await page.goto('http://demo.test/campaign.html');
   const campaign = page.frameLocator('.desktop');
   await campaign.locator('body[data-step]').waitFor({ state: 'attached' });
+  if (width === 1280) {
+    assert.equal((await page.locator('.desktop').boundingBox()).width, 420);
+    await page.click('.view-toggle');
+    await checkFinger(campaign);
+    assert.equal(await page.locator('.desktop').getAttribute('title'), 'Squid desktop demo');
+    await page.click('.view-toggle');
+    await checkFinger(campaign);
+    assert.equal(await page.locator('.desktop').getAttribute('title'), 'Squid phone demo');
+    assert.equal(await campaign.locator('.demo-finger').evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(255, 91, 27, 0.25)');
+  }
   await campaign.locator('#input').evaluate(() => reconcileRenderedHistory());
   assert.equal(await campaign.locator('.assistant.history-item').count(), 2);
   assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+  // Advance from the campaign's opening draft to the limit and both pins.
+  await campaign.locator('#send-btn').evaluate(el => el.click());
+  await page.click('.play');
+  await campaign.locator('.msg-pin-btn[data-demo-target]').waitFor({ timeout: 8000 });
+  await page.click('.play');
+  for (let selected = 0; selected <= 2; selected++) {
+    const chat = campaign.locator('#messages');
+    const visible = await chat.evaluate(async el => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const view = el.getBoundingClientRect();
+      return [...el.querySelectorAll('.assistant')].slice(0, 2).filter(reply => {
+        const rect = reply.getBoundingClientRect();
+        return rect.top >= view.top && rect.bottom <= view.bottom;
+      }).length;
+    });
+    assert.equal(visible, 2, 'Both context replies should fit together');
+    if (selected < 2) {
+      const revision = await page.getAttribute('.stage', 'data-revision');
+      await campaign.locator('.msg-pin-btn[data-demo-target]').evaluate(el => el.click());
+      await campaign.locator('body[data-step="' + (Number(revision) + 1) + '"]').waitFor({ state: 'attached' });
+    }
+  }
   const compact = width <= 620;
   assert.equal(await page.locator('.choices button:visible').count(), compact ? 0 : 3);
   assert.equal(await page.locator('.choices select:visible').count(), 1);
@@ -61,7 +106,7 @@ async function check(browser, width) {
   await page.goto('http://demo.test/intro.html#parallel');
   await page.waitForSelector('[data-tour=parallel][aria-pressed=true]');
   if (width === 1280) {
-    assert.equal((await page.locator('.stage').boundingBox()).height, 760);
+    assert.equal((await page.locator('.stage').boundingBox()).height, 688);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.click('[data-tour=handoff]');
     const input = page.frameLocator('.desktop').locator('#input');
@@ -96,6 +141,8 @@ async function check(browser, width) {
         if (el.value === '#checkout@co') { clearTimeout(timeout); resolve(); }
       });
     }));
+    await page.waitForTimeout(1600);
+    assert.ok(await desktop.locator('#autocomplete').isVisible(), 'Allow time to read the route suggestions');
     await desktop.locator('#codex-5h-pct').waitFor();
     await desktop.locator('#topic-chip').filter({ hasText: 'codex' }).waitFor();
     await desktop.locator('#autocomplete').waitFor({ state: 'hidden' });
@@ -132,7 +179,7 @@ async function check(browser, width) {
     for (let i = 1; i < count; i++) {
       const desktop = page.frameLocator('.desktop');
       const phone = page.frameLocator('.phone');
-      const client = name === 'mobile' && (i === 2 || i === 3) ? phone : desktop;
+      const client = name === 'mobile' && (i === 2 || i === 3 || (width < 600 && i === 4)) ? phone : desktop;
       const revision = await page.getAttribute('.stage', 'data-revision');
       await client.locator('body[data-step="' + revision + '"]').waitFor({ state: 'attached' });
       if (name === 'handoff') {
@@ -207,9 +254,9 @@ async function check(browser, width) {
       }
       if (name === 'handoff' && i === 1 && width === 1280) {
         await page.click('.view-toggle');
-        assert.equal(await desktop.locator('body').evaluate(() => innerWidth), 375);
-        await page.click('.view-toggle');
         assert.ok(await desktop.locator('body').evaluate(() => innerWidth > 768));
+        await page.click('.view-toggle');
+        assert.equal(await desktop.locator('body').evaluate(() => innerWidth), 420);
       }
       async function point(selector) {
         const iframe = page.locator(client === phone ? '.phone' : '.desktop');
