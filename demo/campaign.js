@@ -2,7 +2,7 @@ import { setPlayerVisible } from './player.js';
 
 const player = document.querySelector('.player');
 new IntersectionObserver(([entry]) => setPlayerVisible(entry.isIntersecting)).observe(player);
-if ('#' + document.querySelector('.all-demos').value === location.hash) {
+if ('#' + document.querySelector('.choices [aria-pressed="true"]').dataset.tour === location.hash) {
   document.querySelector('.tour').scrollIntoView();
 }
 

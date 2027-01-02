@@ -66,30 +66,28 @@ async function check(browser, width) {
     }
   }
   const compact = width <= 620;
-  assert.equal(await page.locator('.choices button:visible').count(), compact ? 0 : 3);
-  assert.equal(await page.locator('.choices select:visible').count(), 1);
+  assert.equal(await page.locator('.choices button:visible').count(), 4);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const selectedDemo = () => page.getAttribute('.choices [aria-pressed=true]', 'data-tour');
   for (const name of ['review', 'parallel', 'mobile']) {
-    if (compact) await page.selectOption('.all-demos', name);
-    else if (name === 'mobile') await page.selectOption('.more-demos', name);
-    else await page.click('[data-tour=' + name + ']');
+    await page.click('[data-tour=' + name + ']');
     assert.equal(new URL(page.url()).hash, '#' + name);
-    assert.equal(await page.inputValue('.all-demos'), name);
-    assert.equal(await page.inputValue('.more-demos'), name === 'mobile' ? name : '');
+    assert.equal(await selectedDemo(), name);
     await campaign.locator('body[data-step="' + await page.getAttribute('.stage', 'data-revision') + '"]').waitFor();
   }
   await page.reload();
   await campaign.locator('body[data-step]').waitFor();
-  assert.equal(await page.inputValue('.choices select:visible'), 'mobile');
+  assert.equal(await selectedDemo(), 'mobile');
   await page.setViewportSize({ width: compact ? 1280 : 390, height: 860 });
-  assert.equal(await page.inputValue('.choices select:visible'), 'mobile');
+  assert.equal(await selectedDemo(), 'mobile');
   await page.setViewportSize({ width, height: 860 });
   assert.equal(await page.locator('.coach, .steps, .back').count(), 0);
   await page.click('.restart');
   await page.click('.play');
   assert.equal(await page.textContent('.play'), 'Play');
   await page.evaluate(() => window.scrollTo(0, 0));
-  assert.equal(await page.inputValue('.choices select:visible'), 'mobile');
-  await page.click('nav a[href="#install"]');
+  assert.equal(await selectedDemo(), 'mobile');
+  await page.click('.hero a[href="#install"]');
   await page.click('#copy');
   await page.locator('#status').filter({ hasText: 'Command selected' }).waitFor();
   assert.equal(await page.evaluate(() => getSelection().toString()), await page.locator('code').textContent());

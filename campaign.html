@@ -12,29 +12,21 @@
 <body>
 <header><nav>
   <a class="brand" href="./"><img src="agent_squid_400.png" width="54" height="54" alt="">AgentSquid</a>
-  <a class="github" href="https://github.com/agent-squid/squid">GitHub</a>
-  <a class="pill" href="#install">Install Squid</a>
+  <a class="github" href="https://github.com/agent-squid/squid">GitHub <span aria-hidden="true">↗</span></a>
 </nav></header>
 <main>
   <section class="hero">
-    <h1>Your AI coding agents.<br><span>Better together.</span></h1>
-    <p>Claude Code and Codex in one workspace.</p>
-    <div class="actions"><a class="pill" href="#install">Install Squid</a>
-      <a href="#demo">See it in action</a></div>
-    <small>Free and open source. Runs on your machine.</small>
+    <h1>Your coding agents,<br>better together.</h1>
+    <p>Switch between Claude Code and Codex<br>without losing context.</p>
+    <a class="pill" href="#install">Install Squid <span aria-hidden="true">↓</span></a>
+    <small>Free · Open source · Runs locally</small>
   </section>
   <section class="tour" id="demo" data-start="4" data-showcase aria-label="Interactive product demo">
     <div class="choices" role="group" aria-label="Choose a demo">
-      <select class="all-demos" aria-label="Choose a demo">
-        <optgroup label="Collaboration">
-          <option value="handoff" data-featured>Switch agents</option>
-          <option value="review" data-featured>Code review</option>
-          <option value="parallel" data-featured>Run in parallel</option>
-        </optgroup>
-        <optgroup label="Mobility">
-          <option value="mobile">Go mobile</option>
-        </optgroup>
-      </select>
+      <button data-tour="handoff">Handoff</button>
+      <button data-tour="review">Review</button>
+      <button data-tour="parallel">Parallel</button>
+      <button data-tour="mobile">Mobile</button>
     </div>
     <div class="player">
       <div class="stage"><img src="images/1_chat_broadcast.png" alt="Squid chat with multiple coding agents"></div>
@@ -47,8 +39,8 @@
   </section>
   <section id="install">
     <img src="agent_squid_400.png" width="84" height="84" alt="">
-    <h2>Your machine. Your subscriptions.<br>Your code.</h2>
-    <p>Sign in to at least one coding agent, then run this in your terminal.</p>
+    <h2>Install Squid</h2>
+    <p>Sign in to Claude Code or Codex with your existing subscription, then run this in your terminal.</p>
     <div class="command"><code>curl -fsSL https://agentsquid.ai/install.sh | bash</code><button class="pill" id="copy">Copy</button></div>
     <div role="status" id="status"></div>
     <p class="after">Open the local URL printed by the installer.</p>

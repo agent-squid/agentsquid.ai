@@ -18,28 +18,6 @@ function element(tag, className, text = '') {
 
 const stage = find('.stage');
 const showcase = root.hasAttribute('data-showcase');
-// The grouped menu is the campaign's single list of available demos.
-const allDemos = find('.all-demos');
-let moreDemos;
-if (allDemos) {
-  moreDemos = allDemos.cloneNode(true);
-  moreDemos.className = 'more-demos';
-  moreDemos.setAttribute('aria-label', 'More demos');
-  for (const featured of moreDemos.querySelectorAll('[data-featured]')) {
-    const button = element('button', '', featured.textContent);
-    button.dataset.tour = featured.value;
-    allDemos.before(button);
-    featured.remove();
-  }
-  for (const group of moreDemos.querySelectorAll('optgroup')) {
-    if (!group.children.length) group.remove();
-  }
-  const placeholder = new Option('More demos', '');
-  placeholder.disabled = true;
-  moreDemos.prepend(placeholder);
-  allDemos.after(moreDemos);
-  for (const menu of [allDemos, moreDemos]) menu.onchange = () => chooseJourney(menu.value);
-}
 let revision = 0;
 const devices = new Map();
 const toggle = element('button', 'view-toggle');
@@ -124,12 +102,6 @@ function advance() {
   if (index + 1 < journeys[journey].length) show(journey, index + 1);
 }
 function show(name, step) {
-  if (allDemos && journey !== name) {
-    allDemos.value = name;
-    const featured = allDemos.selectedOptions[0].hasAttribute('data-featured');
-    moreDemos.value = featured ? '' : name;
-    moreDemos.classList.toggle('selected', !featured);
-  }
   journey = name;
   index = step;
   const frames = journeys[name];
